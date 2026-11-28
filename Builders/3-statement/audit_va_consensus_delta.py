@@ -170,6 +170,7 @@ def audit_consensus_delta(ticker: str) -> int:
 
     if not cfg.consensus.values and not (getattr(cfg.consensus, 'kpi_values', None)):
         print(f"No VA consensus values in CONFIG for {ticker}.")
+        print("SUMMARY: 0 FAIL(s) (no consensus configured; see Stage 4 validation)")
         return 0
 
     out_path = Path(str(cfg.identity.output_path))

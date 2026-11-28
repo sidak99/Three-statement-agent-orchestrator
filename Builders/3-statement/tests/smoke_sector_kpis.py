@@ -13,6 +13,7 @@ from ticker_config import (
 
 print(f"Sector modules registered: {list(SECTOR_MODULES.keys())}\n")
 
+sector_failures = []
 for sector in SECTOR_MODULES:
     try:
         bundle = get_sector_defaults(sector)
@@ -27,6 +28,7 @@ for sector in SECTOR_MODULES:
         print(f"  - peers ({len(bundle['suggested_peers'])}): {bundle['suggested_peers']}")
         print()
     except Exception as e:
+        sector_failures.append(sector)
         print(f"{sector}: FAIL  {e}\n")
 
 # Smoke-test TickerConfig validation
@@ -82,4 +84,6 @@ errs3 = cfg3.validate()
 print(f"\nComps-enabled-without-peers: {len(errs3)} errors (expected: 1)")
 for e in errs3: print(f"  - {e}")
 
-print("\nSmoke test passed." if (errs and not errs2 and len(errs3) == 1) else "Smoke test FAILED.")
+passed = not sector_failures and bool(errs) and not errs2 and len(errs3) == 1
+print("\nSmoke test passed." if passed else "Smoke test FAILED.")
+sys.exit(0 if passed else 1)

@@ -25,6 +25,10 @@ import argparse
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from stage1_research import find_canalyst_path
+
+from project_paths import models_dir as ticker_models_dir
 from typing import Optional
 
 import openpyxl
@@ -572,36 +576,6 @@ def render_draft_canalyst_maps_py(ticker: str, is_best: dict, val_rows: dict,
 # CLI
 # ---------------------------------------------------------------------------
 
-def find_canalyst_path(ticker: str, override: Optional[Path] = None) -> Path:
-    """Same heuristic as stage1_research.find_canalyst_path. Duplicated here to keep
-    the two stages independent."""
-    if override:
-        if not override.exists():
-            raise FileNotFoundError(f"Canalyst override path does not exist: {override}")
-        return override
-    search_dirs = [
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models\Canalyst'),
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Canalyst'),
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models'),
-    ]
-    for d in search_dirs:
-        if d.exists():
-            xlsxs = list(d.glob('*.xlsx'))
-            xlsxs = [f for f in xlsxs if not (
-                f.name.startswith('~$')
-                or f.name.startswith(f'{ticker}_Model')
-                or f.name.startswith('Model_Template')
-            )]
-            if xlsxs:
-                ticker_matches = [f for f in xlsxs if ticker.upper() in f.name.upper()]
-                if ticker_matches:
-                    ticker_matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-                    return ticker_matches[0]
-                xlsxs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-                return xlsxs[0]
-    raise FileNotFoundError(f"No Canalyst xlsx found for {ticker} in standard dirs.")
-
-
 def main():
     ap = argparse.ArgumentParser(description='Stage 1b — Canalyst row maps tracer')
     ap.add_argument('ticker', help='Ticker symbol, e.g. HUBS')
@@ -649,7 +623,7 @@ def main():
     print(f"[stage1b]   CF: {cf_hit}/{len(CF_SLOTS)} slots matched")
 
     # Step 3: write artefacts
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     trace_path = out_dir / f'{ticker}_stage1b_trace.md'

@@ -4,7 +4,7 @@ persona gate hook (.claude/hooks/persona_gate_check.py).
 
 Runs the validation gate stack for a ticker and writes a fresh evidence file
 at `.claude/evidence/<TICKER>_validation_evidence.json` ONLY if ALL of:
-  - validate_ticker.py exit 0 (G1-G8 pass)
+  - validate_ticker.py exit 0 (all required gates pass)
   - audit_model_comprehensive.py: 0 hard FAIL
   - audit_va_consensus_delta.py: 0 hard FAIL (cells may be MISSING but not FAIL)
   - audit_hist_nongaap_reconciliation.py: exit 0 (hist Adj EBITDA/EBIT/NI/EPS tie company-reported)
@@ -26,15 +26,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
-REPO_ROOT = Path(__file__).resolve().parent
-EVIDENCE_DIR = Path(r"C:\Users\SidSingh\Alt-Data\.claude\evidence")
-
+from project_paths import BUILDER_DIR, EVIDENCE_DIR
 
 def run_subprocess(cmd: list[str]) -> tuple[int, str]:
     """Run a subprocess; return (exit_code, stdout+stderr_combined)."""
@@ -44,8 +44,8 @@ def run_subprocess(cmd: list[str]) -> tuple[int, str]:
         # 5 min and spuriously hit exit-124 here even though validate_ticker itself PASSED all 12
         # gates standalone. This is a wall-clock limit, NOT a quality gate — validate_ticker still
         # enforces every gate; raising the ceiling only lets a genuinely-passing run complete.
-        res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True,
-                              text=True, timeout=900)
+        res = subprocess.run(cmd, cwd=BUILDER_DIR, capture_output=True,
+                              encoding="utf-8", timeout=900)
         return res.returncode, (res.stdout or "") + (res.stderr or "")
     except subprocess.TimeoutExpired:
         return 124, "timed out"
@@ -83,6 +83,13 @@ def main() -> int:
     ap.add_argument("--evidence-dir", type=Path, default=None,
                      help="Override the default .claude/evidence/ output dir")
     args = ap.parse_args()
+    os.environ["PYTHONUTF8"] = "1"
+    os.environ["PYTHONIOENCODING"] = "utf-8"
+
+    if not 0 <= args.trust_score <= 1 or not 0 <= args.threshold <= 1:
+        ap.error('trust score and threshold must be between 0 and 1')
+    if args.hard_fails < 0 or args.warns_graded < 0 or args.valid_for_seconds <= 0:
+        ap.error('audit counts must be non-negative and the validity window must be positive')
 
     T = args.ticker
     evidence_dir = args.evidence_dir or EVIDENCE_DIR
@@ -99,24 +106,24 @@ def main() -> int:
         cmd.append("--skip-rebuild")
     rc_vt, out_vt = run_subprocess(cmd)
     if rc_vt != 0:
-        fails_summary.append(f"validate_ticker.py exit {rc_vt} (G1-G8 not all PASS)")
+        fails_summary.append(f"validate_ticker.py exit {rc_vt} (validation gates did not pass)")
     source_files.append(f"validate_ticker_exit_{rc_vt}")
 
-    # G_audit_comprehensive
-    print(f"[2/4] audit_model_comprehensive.py {T}...")
-    rc_ac, out_ac = run_subprocess([sys.executable, "audit_model_comprehensive.py", T])
-    n_fails_ac = count_fails(out_ac)
-    if n_fails_ac != 0:
-        fails_summary.append(f"audit_model_comprehensive.py: {n_fails_ac} hard FAIL")
-    source_files.append(f"audit_comprehensive_fails_{n_fails_ac}")
-
-    # G_audit_va_cons_delta
-    print(f"[3/4] audit_va_consensus_delta.py {T}...")
-    rc_va, out_va = run_subprocess([sys.executable, "audit_va_consensus_delta.py", T])
-    n_fails_va = count_fails(out_va)
-    if n_fails_va > 0:
-        fails_summary.append(f"audit_va_consensus_delta.py: {n_fails_va} hard FAIL")
-    source_files.append(f"audit_va_cons_fails_{n_fails_va}")
+    summary_audits = (
+        ("audit_model_comprehensive.py", "audit_comprehensive"),
+        ("audit_va_consensus_delta.py", "audit_va_cons"),
+    )
+    for index, (script, evidence_key) in enumerate(summary_audits, start=2):
+        print(f"[{index}/4] {script} {T}...")
+        return_code, output = run_subprocess([sys.executable, script, T])
+        n_fails = count_fails(output)
+        if return_code != 0:
+            fails_summary.append(f"{script}: exit {return_code}")
+        if n_fails < 0:
+            fails_summary.append(f"{script}: no readable audit summary")
+        elif n_fails:
+            fails_summary.append(f"{script}: {n_fails} hard FAIL")
+        source_files.append(f"{evidence_key}_fails_{n_fails}")
 
     # G_hist_nongaap_reconciliation (NEW 2026-06-01): hist non-GAAP thesis metrics (Adj EBITDA/EBIT/
     # NI/EPS) must tie company-reported. The missing non-GAAP analog of E1-E4; va_delta above only
@@ -151,7 +158,16 @@ def main() -> int:
         "valid_for_seconds": args.valid_for_seconds,
         "fails_summary": fails_summary,
     }
-    out_path.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+    # Publish a complete JSON document for readers watching the evidence directory.
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=evidence_dir, delete=False) as pending:
+        pending_path = Path(pending.name)
+        try:
+            json.dump(evidence, pending, indent=2)
+            pending.close()
+            os.replace(pending_path, out_path)
+        finally:
+            pending.close()
+            pending_path.unlink(missing_ok=True)
 
     print()
     print("=" * 70)

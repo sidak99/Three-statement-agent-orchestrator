@@ -23,6 +23,7 @@ Pure evaluate() is deterministic (all timestamps passed in) for self-testing in 
 import sys, os, json, datetime, re
 from pathlib import Path
 
+
 REQUIRED_STAGES = ['1b', '2', '3', '4', '5', '6']
 STAGE_WAIVER_MAX_AGE_DAYS = 120
 FRESHNESS_TOL_SEC = 300  # 5 min slack: a stage emitted just before a config save still counts
@@ -204,7 +205,7 @@ def run(ticker):
     waivers = getattr(ta, 'stage_waivers', []) or []
     maintained = bool(getattr(ta, 'manual_workbook_edits', None))
 
-    models = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker.upper()}\Models')
+    models = Path(cfg.identity.output_path).parent
     config_path = Path(__file__).parent / 'config_examples' / f'{ticker.lower()}_config.py'
     config_ts = config_path.stat().st_mtime if config_path.exists() else None
 

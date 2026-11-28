@@ -32,6 +32,8 @@ import json
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from project_paths import FINANCE_DIR, models_dir as ticker_models_dir
 from typing import Optional
 
 # Reuse Stage 1's KPI candidate scanner
@@ -132,7 +134,7 @@ def find_research_data_json(ticker: str, override: Optional[Path] = None) -> Opt
     Alt-Data/Finance/<TICKER>/Research/. Returns None if not found."""
     if override:
         return override if override.exists() else None
-    research_dir = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Research')
+    research_dir = FINANCE_DIR / ticker.upper() / 'Research'
     if not research_dir.exists():
         return None
     candidates = sorted(research_dir.glob('*_research_data.json'), reverse=True)
@@ -746,7 +748,7 @@ def main():
     ticker = args.ticker.upper()
 
     # 2026-06-11: VALIDATE the committed config when one exists (don't re-scaffold a built ticker).
-    _out_dir0 = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    _out_dir0 = args.out_dir or ticker_models_dir(ticker)
     _out_dir0.mkdir(parents=True, exist_ok=True)
     if not args.rescaffold:
         _cfg_path = Path(__file__).resolve().parent / 'config_examples' / f'{ticker.lower()}_config.py'
@@ -796,7 +798,7 @@ def main():
     print(f"[stage2] Sections drafted: {len(sections)}")
 
     # Step 6: write artefacts
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
     plan_path  = out_dir / f'{ticker.lower()}_stage2_buildplan.py'
     trace_path = out_dir / f'{ticker}_stage2_trace.md'

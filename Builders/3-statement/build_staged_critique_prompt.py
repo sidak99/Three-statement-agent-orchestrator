@@ -20,12 +20,14 @@ import json
 import sys
 from pathlib import Path
 
+from project_paths import models_dir as ticker_models_dir
+
 REPO_ROOT = Path(__file__).resolve().parent
 TEMPLATES = REPO_ROOT / 'templates'
 
 
 def _model_dir(ticker: str) -> Path:
-    return Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    return ticker_models_dir(ticker)
 
 
 def build(ticker: str, stage: str) -> Path:

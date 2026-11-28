@@ -41,6 +41,8 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from project_paths import models_dir as ticker_models_dir
 from typing import Optional
 
 
@@ -514,7 +516,7 @@ def main():
     print(f"[stage3] Period '{args.period}' -> col '{col_letter}' (assuming last_reported='{args.last_reported}')")
 
     # Write trace
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
     safe_period = args.period.replace(' ', '_').replace('/', '_')
     trace_path = out_dir / f'{ticker}_stage3_guidance_{safe_period}.md'

@@ -51,6 +51,8 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from project_paths import models_dir as ticker_models_dir
 from typing import Optional
 
 import openpyxl
@@ -802,7 +804,7 @@ _SECTOR_EXTENSION_MODULES = {
 }
 
 
-def load_sector_extensions(ticker: str) -> dict:
+def load_sector_extensions(ticker: str, out_dir: Path | None = None) -> dict:
     """Best-effort: read the ticker's sector from its draft/built config and merge the
     sector module's REPORTED_LINE_EXTENSIONS. Returns {} when unresolvable."""
     import importlib
@@ -817,7 +819,7 @@ def load_sector_extensions(ticker: str) -> dict:
             pass
     if sector is None:
         # Fall back to the Stage-1 draft config file (regex — it may not be importable)
-        draft = Path(rf"C:\Users\SidSingh\Alt-Data\Finance\{ticker.upper()}\Models\{ticker.lower()}_stage1_draft_config.py")
+        draft = (out_dir or ticker_models_dir(ticker)) / f'{ticker.lower()}_stage1_draft_config.py'
         if draft.exists():
             m = re.search(r"sector\s*=\s*'([^']+)'", draft.read_text(encoding='utf-8'))
             if m:
@@ -1548,7 +1550,7 @@ def main():
 
     print(f"[stage1b_vm] Mapping to template slots via semantic dictionary + bundle detection...")
     global _ACTIVE_EXTENSIONS
-    _ACTIVE_EXTENSIONS = load_sector_extensions(ticker)
+    _ACTIVE_EXTENSIONS = load_sector_extensions(ticker, args.out_dir)
     row_maps = build_canalyst_row_maps(matches, reported, canalyst_rows=canalyst_rows,
                                         epsilon=args.epsilon)
     total = sum(len(row_maps[k]) for k in ('is_rows', 'bs_rows', 'cf_rows'))
@@ -1557,7 +1559,7 @@ def main():
           f"{len(row_maps['unmatched'])} unmatched")
 
     # Write artefacts
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
     maps_path = out_dir / f'{ticker.lower()}_stage1b_value_match_maps.py'
     trace_path = out_dir / f'{ticker}_stage1b_value_match_trace.md'

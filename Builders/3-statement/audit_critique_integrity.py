@@ -31,6 +31,8 @@ import re
 import sys
 from pathlib import Path
 
+from project_paths import models_dir as ticker_models_dir
+
 REPO_ROOT = Path(__file__).resolve().parent
 CRIT_DIR = REPO_ROOT / 'critiques'
 EPS = 0.02                 # score must rise by > this to count as an "increase" (ignore noise)
@@ -89,9 +91,9 @@ def _artifact_mtimes(ticker: str):
     t = ticker.upper()
     paths = [
         REPO_ROOT / 'config_examples' / f'{ticker.lower()}_config.py',
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{t}\Models\{t}_methodology.md'),
+        (ticker_models_dir(t) / f'{t}_methodology.md'),
     ]
-    mdir = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{t}\Models')
+    mdir = ticker_models_dir(t)
     if mdir.exists():
         paths += list(mdir.glob(f'{t}_Model_*.xlsx'))
     out = []

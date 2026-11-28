@@ -43,6 +43,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from project_paths import EVIDENCE_DIR
+
 REPO = Path(__file__).resolve().parent
 
 # Audit → check.json filename mapping. Keep in sync with audit_*.py output paths.
@@ -154,7 +156,7 @@ def build_dashboard(ticker: str, rerun: bool = False) -> dict:
     # + comprehensive + va_delta stack). No evidence -> NOT READY, regardless of the subset passing.
     evidence_status = 'absent'
     try:
-        ev_path = Path(rf'C:\Users\SidSingh\Alt-Data\.claude\evidence\{ticker}_validation_evidence.json')
+        ev_path = EVIDENCE_DIR / f'{ticker}_validation_evidence.json'
         cfg_py = REPO / 'config_examples' / f'{ticker.lower()}_config.py'
         if ev_path.exists():
             ev = json.loads(ev_path.read_text(encoding='utf-8'))

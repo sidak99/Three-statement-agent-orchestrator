@@ -18,6 +18,7 @@ from __future__ import annotations
 import sys
 import importlib
 from pathlib import Path
+
 import openpyxl
 from openpyxl.utils import get_column_letter
 
@@ -36,7 +37,7 @@ def audit(ticker: str) -> int:
         return 0
 
     fy53 = set(getattr(ta, 'fiscal_53week_years', ()) or ())
-    wb_path = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models\{ticker}_Model_May_26.xlsx')
+    wb_path = Path(cfg.identity.output_path)
     if not wb_path.exists():
         # fall back to any *_Model_*.xlsx
         cands = list(wb_path.parent.glob(f'{ticker}_Model_*.xlsx'))

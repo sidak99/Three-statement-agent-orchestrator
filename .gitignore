@@ -5,3 +5,17 @@
 __pycache__/
 *.pyc
 .venv/
+.env.*
+!.env.example
+.pytest_cache/
+node_modules/
+bottleneck-dashboards/static/**/bundle.js
+/Finance/
+/memory/
+/demo-output/
+/.claude/evidence/
+/.claude/settings.local.json
+/Builders/3-statement/config_examples/*_config.py
+/Builders/3-statement/critiques/
+/Builders/3-statement/va_pull_manifest.json
+/Builders/3-statement/earnings_events.json

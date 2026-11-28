@@ -31,6 +31,8 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+
+from project_paths import FINANCE_DIR, models_dir as ticker_models_dir
 from typing import Optional
 
 import openpyxl
@@ -725,7 +727,7 @@ def _sector_module_name(sector: str) -> str:
 
 
 def render_draft_config_py(meta: CanalystMetadata, top_sector: str,
-                            canalyst_path: Path, ticker: str) -> str:
+                            canalyst_path: Path, ticker: str, out_dir: Path | None = None) -> str:
     """Render the Stage 1 draft TickerConfig Python file.
 
     Only Identity + TimeAxis are populated (mechanical fields from Canalyst).
@@ -742,7 +744,7 @@ def render_draft_config_py(meta: CanalystMetadata, top_sector: str,
     is_fx = False
 
     # Output / template paths follow Alt-Data convention
-    finance_dir = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    finance_dir = out_dir if out_dir is not None else ticker_models_dir(ticker)
 
     return rf'''"""STAGE 1 DRAFT CONFIG — {ticker} ({meta.company_name})
 
@@ -763,14 +765,7 @@ populated by downstream orchestrator stages:
 Sector hypothesis: {top_sector}
 """
 from __future__ import annotations
-import sys
 from pathlib import Path
-
-# Add Builders/3-statement to path so ticker_config + sector_kpis are importable.
-# This config file lives at Alt-Data/Finance/<TICKER>/Models/; the builder lives at
-# Alt-Data/Builders/3-statement/.
-_BUILDER_DIR = Path(r'C:\Users\SidSingh\Alt-Data\Builders\3-statement')
-sys.path.insert(0, str(_BUILDER_DIR))
 
 from ticker_config import (
     TickerConfig, Identity, TimeAxis, BuildTabPlan, BuildSection,
@@ -922,9 +917,9 @@ def find_canalyst_path(ticker: str, override: Optional[Path] = None) -> Path:
         return override
 
     search_dirs = [
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models\Canalyst'),
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Canalyst'),
-        Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models'),  # MNDY pattern
+        (ticker_models_dir(ticker) / 'Canalyst'),
+        FINANCE_DIR / ticker.upper() / 'Canalyst',
+        ticker_models_dir(ticker),  # MNDY pattern
     ]
     for d in search_dirs:
         if d.exists():
@@ -990,7 +985,7 @@ def main():
     print(f"[stage1_research] KPI candidates found: {len(kpi_candidates)}")
 
     # 5. Write artefacts
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     notes_path = out_dir / f'{ticker}_stage1_notes.md'
@@ -1000,7 +995,7 @@ def main():
     notes_path.write_text(notes_md, encoding='utf-8')
     print(f"[stage1_research] Wrote {notes_path}")
 
-    draft_py = render_draft_config_py(meta, top_sector, canalyst_path, ticker)
+    draft_py = render_draft_config_py(meta, top_sector, canalyst_path.resolve(), ticker, out_dir.resolve())
     config_path.write_text(draft_py, encoding='utf-8')
     print(f"[stage1_research] Wrote {config_path}")
 

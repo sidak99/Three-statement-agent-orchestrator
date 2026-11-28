@@ -35,6 +35,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+
 REPO_ROOT = Path(__file__).resolve().parent
 
 
@@ -102,6 +103,8 @@ def main():
     p.add_argument('ticker', type=str.upper)
     p.add_argument('--skip-rebuild', action='store_true', help='Skip the build step')
     args = p.parse_args()
+    os.environ["PYTHONUTF8"] = "1"
+    os.environ["PYTHONIOENCODING"] = "utf-8"
     T = args.ticker
 
     print(colored(f"\n{'='*70}", 'bold'))
@@ -110,8 +113,8 @@ def main():
 
     config, config_path = load_config(T)
     wb_path = Path(config.identity.output_path)
-    method_path = Path(rf'C:\Users\SidSingh\alt-data\Finance\{T}\Models\{T}_methodology.md')
-    coherence_path = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{T}\Models\{T}_coherence_flags.md')
+    method_path = wb_path.parent / f'{T}_methodology.md'
+    coherence_path = wb_path.parent / f'{T}_coherence_flags.md'
 
     results: list[tuple[str, bool]] = []
 
@@ -122,7 +125,7 @@ def main():
     print(colored("[G0] Gate self-tests (run_self_tests.py)...", 'blue'))
     import subprocess as _sp
     _st = _sp.run([sys.executable, str(Path(__file__).resolve().parent / 'run_self_tests.py')],
-                  capture_output=True, text=True)
+                  capture_output=True, encoding="utf-8")
     _st_ok = _st.returncode == 0
     ok, line = gate('G0 audit-gate self-tests pass', _st_ok,
                     '' if _st_ok else 'a gate self-test FAILED -> audits are untrustworthy; fix before validating. '
@@ -138,7 +141,7 @@ def main():
         # workbook in the EXCEL UI (Start-Process), leaving a UI Excel holding a WRITE LOCK —
         # the next rebuild in the chain (e.g. produce_validation_evidence's validate run) then
         # hits PermissionError and G1 reports "exited nonzero" intermittently.
-        r = subprocess.run(['python', 'build_ticker.py', T, '--no-open'], capture_output=True, text=True, cwd=str(REPO_ROOT))
+        r = subprocess.run([sys.executable, 'build_ticker.py', T, '--no-open'], capture_output=True, encoding="utf-8", cwd=str(REPO_ROOT))
         # Treat as success if (a) exit 0 OR (b) workbook mtime advanced (build_ticker.py runs
         # audit_model_build_wiring.py at end which crashes on Excel COM; the BUILD itself succeeded).
         post_mtime = wb_path.stat().st_mtime if wb_path.exists() else 0
@@ -153,7 +156,7 @@ def main():
         # G1 rebuild copies the template (no Model!A2 stock price) -> refresh price post-rebuild
         # so G2/G7 (market cap) see a current price. Pipeline-ordering fix (was: rebuild wiped A2).
         if ok:
-            subprocess.run(['python', 'refresh_stock_prices.py', T], capture_output=True, text=True, cwd=str(REPO_ROOT))
+            subprocess.run([sys.executable, 'refresh_stock_prices.py', T], capture_output=True, encoding="utf-8", cwd=str(REPO_ROOT))
     else:
         results.append(('G1', True))
 
@@ -288,7 +291,7 @@ def main():
         script_path = REPO_ROOT / f'{script}.py'
         if not script_path.exists():
             continue
-        r = subprocess.run(['python', f'{script}.py', T], capture_output=True, text=True,
+        r = subprocess.run([sys.executable, f'{script}.py', T], capture_output=True, encoding="utf-8",
                           cwd=str(REPO_ROOT), timeout=180)
         # Parse FAIL/WARN counts from output (try common patterns)
         m_fail = re.search(r'(\d+)\s*FAIL', r.stdout)
@@ -341,7 +344,7 @@ def main():
     # mere presence here is safe — an invalid waiver still fails G5c.
     _waivered_stages = {str(w.get('stage')) for w in (getattr(config.time_axis, 'stage_waivers', None) or [])}
     for stage in ('1b', '2', '3', '4', '5', '6'):
-        cpath = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{T}\Models\{T}_stage{stage}_check.json')
+        cpath = wb_path.parent / f'{T}_stage{stage}_check.json'
         if not cpath.exists():
             inline_missing.append(stage)
             inline_status_lines.append(f"    Stage {stage:>2}: -- (no artifact)")
@@ -695,9 +698,9 @@ def main():
     # soft LLM judgment; its numbers must be mechanically verified before its verdict is trusted.
     vok, vdetail = True, 'verifier not run'
     if crit_file.exists():
-        subprocess.run(['python', 'audit_critique_quant_claims.py', T],
-                       capture_output=True, text=True, cwd=str(REPO_ROOT))
-        vpath = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{T}\Models\{T}_critique_verification.json')
+        subprocess.run([sys.executable, 'audit_critique_quant_claims.py', T],
+                       capture_output=True, encoding="utf-8", cwd=str(REPO_ROOT))
+        vpath = wb_path.parent / f'{T}_critique_verification.json'
         if vpath.exists():
             try:
                 vd = _json2.loads(vpath.read_text(encoding='utf-8'))
@@ -721,9 +724,9 @@ def main():
     # or crashed. A critique that silently skipped a failing audit no longer clears the gate.
     cvok, cvdetail = True, 'coverage not run'
     if crit_file.exists():
-        subprocess.run(['python', 'audit_critique_coverage.py', T],
-                       capture_output=True, text=True, cwd=str(REPO_ROOT))
-        cvpath = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{T}\Models\{T}_critique_coverage.json')
+        subprocess.run([sys.executable, 'audit_critique_coverage.py', T],
+                       capture_output=True, encoding="utf-8", cwd=str(REPO_ROOT))
+        cvpath = wb_path.parent / f'{T}_critique_coverage.json'
         if cvpath.exists():
             try:
                 cvd = _json2.loads(cvpath.read_text(encoding='utf-8'))

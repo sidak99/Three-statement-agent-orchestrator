@@ -10,6 +10,9 @@ Usage:
 from __future__ import annotations
 import sys
 from pathlib import Path
+
+from project_paths import BUILDER_DIR, models_dir as ticker_models_dir
+from validate_ticker import load_config
 from datetime import datetime
 import yfinance as yf
 from openpyxl import load_workbook
@@ -45,7 +48,11 @@ def refresh_one(ticker: str) -> bool:
         print(f"  ! {ticker}: no price data via yfinance")
         return False
     price, date = result
-    wb_path = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker.upper()}\Models\{ticker.upper()}_Model_May_26.xlsx')
+    config_path = BUILDER_DIR / 'config_examples' / f'{ticker.lower()}_config.py'
+    cfg = load_config(ticker)[0] if config_path.is_file() else None
+    wb_path = Path(cfg.identity.output_path) if cfg is not None and cfg.identity.output_path else (
+        ticker_models_dir(ticker) / f'{ticker.upper()}_Model_May_26.xlsx'
+    )
     if not wb_path.exists():
         print(f"  ! {ticker}: workbook not found at {wb_path}")
         return False
@@ -56,20 +63,15 @@ def refresh_one(ticker: str) -> bool:
     # (listing ccy per 1 model ccy) into DCF C52 so the implied-PPS-vs-price comparison is
     # currency-consistent (the builder writes C51 = C49*C52/C50-1 for these tickers).
     _fx_done = ''
-    try:
-        import importlib, sys as _sys
-        _sys.path.insert(0, str(Path(__file__).resolve().parent / 'config_examples'))
-        _cfg = importlib.import_module(f'{ticker.lower()}_config').CONFIG
-        _rep = _cfg.identity.reporting_currency
-        _lst = (getattr(_cfg.identity, 'listing_currency', '') or '').strip()
+    if cfg is not None:
+        _rep = cfg.identity.reporting_currency
+        _lst = (getattr(cfg.identity, 'listing_currency', '') or '').strip()
         if _lst and _lst != _rep and 'DCF' in wb.sheetnames:
             _fxres = fetch_latest_close(f'{_rep}{_lst}=X')
             if _fxres:
                 _fxrate, _fxdate = _fxres
                 wb['DCF']['C52'] = float(_fxrate)
                 _fx_done = f' | FX {_rep}{_lst} {_fxrate:.4f} -> DCF C52'
-    except Exception as _e:
-        print(f"  ! {ticker}: FX rate write skipped ({_e})")
     # 2026-06-01: IDEMPOTENT — skip the save if the price is already set to this value. A blind
     # re-save bumps the workbook mtime and falsely staleness the CP sign-offs / methodology
     # (audit_cp_signoffs compares signoff mtime vs workbook mtime). A price refresh (A2 cell) is

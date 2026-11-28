@@ -42,6 +42,8 @@ import json
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from project_paths import models_dir as ticker_models_dir
 from typing import Optional
 
 # Reuse the period_to_col_letter helper from Stage 3
@@ -206,7 +208,7 @@ def main():
     print(f"[stage4_post] Standard metric values: {stats['standard_values']}, "
           f"KPI values: {stats['kpi_values']}, skipped: {stats['skipped']}")
 
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     trace_path = out_dir / f'{ticker}_stage4_consensus_trace.md'

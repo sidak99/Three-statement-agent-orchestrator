@@ -26,6 +26,7 @@ Returns exit code 0 on full success; non-zero if any audit/sanity check failed.
 from __future__ import annotations
 import sys
 import argparse
+import os
 import subprocess
 import shutil
 from pathlib import Path
@@ -63,7 +64,7 @@ def archive_prior(workbook: Path) -> Path | None:
 def run_step(label: str, cmd: list[str]) -> tuple[int, str]:
     """Run a subprocess step. Returns (returncode, combined_output)."""
     print(f"\n{'='*70}\n>>> {label}\n{'='*70}")
-    result = subprocess.run(cmd, capture_output=True, text=True, cwd=str(BUILDER_DIR))
+    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", cwd=str(BUILDER_DIR))
     out = (result.stdout or '') + (result.stderr or '')
     print(out)
     return result.returncode, out
@@ -74,8 +75,7 @@ def open_in_excel(workbook: Path):
     if not workbook.exists():
         print(f"Cannot open: workbook missing at {workbook}")
         return
-    subprocess.run(['powershell', '-NoProfile', '-Command',
-                    f'Start-Process -FilePath "{workbook}"'])
+    os.startfile(workbook)
 
 
 def main():
@@ -88,6 +88,8 @@ def main():
                     help='Require all 6 inline stage gates PASS (no missing artifacts). '
                           'Use this for "ready-for-Stage-7" final builds.')
     args = ap.parse_args()
+    os.environ["PYTHONUTF8"] = "1"
+    os.environ["PYTHONIOENCODING"] = "utf-8"
 
     ticker = args.ticker.upper()
     print(f"[/build_ticker] {ticker} -- Stage 6/7 boilerplate runner")
@@ -109,31 +111,31 @@ def main():
 
     # Step 2 -- build
     rc, _ = run_step(f"Building {ticker}",
-                     ['python', 'build_3statement_model.py', ticker])
+                     [sys.executable, 'build_3statement_model.py', ticker])
     if rc != 0:
         print(f"\nFAIL: build_3statement_model.py exited {rc}")
         sys.exit(rc)
 
     # Step 3 -- audit
     rc_audit, audit_out = run_step(f"Auditing {ticker}",
-                                    ['python', 'audit_model_build_wiring.py', ticker])
+                                    [sys.executable, 'audit_model_build_wiring.py', ticker])
 
     # Step 3b -- comprehensive audit (also emits stage6_check.json per C.5.2 M4c)
     rc_comp, _ = run_step(f"Comprehensive audit {ticker} (emits stage6_check.json)",
-                           ['python', 'audit_model_comprehensive.py', ticker])
+                           [sys.executable, 'audit_model_comprehensive.py', ticker])
 
     # Step 4 -- sanity check
     rc_sanity = 0
     if not args.skip_sanity:
         rc_sanity, _ = run_step(f"Sanity-checking {ticker}",
-                                 ['python', 'assumption_sanity_check_generic.py', ticker])
+                                 [sys.executable, 'assumption_sanity_check_generic.py', ticker])
 
     # Step 4c -- sequential-stage report (task #30). NON-BLOCKING here: the build produces stages
     # iteratively, so a missing stage at build time is expected. validate_ticker G5c is the
     # AUTHORITATIVE block (a model cannot reach 'validated' with a stage missing/failed). This
     # surfaces the sequencing status at build time so the builder sees what still needs running.
     run_step(f"Stage-sequence report {ticker} (validate_ticker G5c is the authoritative block)",
-             ['python', 'audit_stage_sequence.py', ticker])
+             [sys.executable, 'audit_stage_sequence.py', ticker])
 
     # Step 4b -- inline gate consolidated status (C.5.2 M4 artifacts)
     # Reads any <TICKER>_stage<N>_check.json files in the Models dir and reports

@@ -30,6 +30,8 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from project_paths import FINANCE_DIR, models_dir as ticker_models_dir
 from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,7 +82,7 @@ def load_research_data(ticker: str, override: Optional[Path]) -> tuple[Optional[
             return (None, None)
         rd_path = override
     else:
-        research_dir = Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Research')
+        research_dir = FINANCE_DIR / ticker.upper() / 'Research'
         if not research_dir.exists():
             return (None, None)
         candidates = sorted(research_dir.glob('*_research_data.json'), reverse=True)
@@ -100,7 +102,7 @@ def load_guidance_snippets(ticker: str, override_dir: Optional[Path]) -> dict:
     Returns: dict[(metric, col_letter, kind)] = value
     where kind in {'low', 'high', 'mid'}.
     """
-    models_dir = override_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    models_dir = override_dir or ticker_models_dir(ticker)
     if not models_dir.exists():
         return {}
 
@@ -123,7 +125,7 @@ def load_consensus_snippet(ticker: str, override: Optional[Path]) -> tuple[dict,
 
     Returns: (values_dict, kpi_values_dict). Both dict[(metric, col_letter)] = value.
     """
-    path = override or (Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    path = override or (ticker_models_dir(ticker)
                           / f'{ticker}_stage4_consensus_snippet.py')
     if not path.exists():
         return ({}, {})
@@ -653,7 +655,7 @@ def main():
     args = ap.parse_args()
 
     _tk = args.ticker.upper()
-    _out0 = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{_tk}\Models')
+    _out0 = args.out_dir or ticker_models_dir(_tk)
     _out0.mkdir(parents=True, exist_ok=True)
     if not args.rescaffold:
         _cfgp = Path(__file__).resolve().parent / 'config_examples' / f'{_tk.lower()}_config.py'
@@ -741,7 +743,7 @@ def main():
     print(f"[stage5] Sanity checks: {pass_n} PASS, {warn_n} WARN, {fail_n} FAIL")
 
     # 10. Write artefacts
-    out_dir = args.out_dir or Path(rf'C:\Users\SidSingh\Alt-Data\Finance\{ticker}\Models')
+    out_dir = args.out_dir or ticker_models_dir(ticker)
     out_dir.mkdir(parents=True, exist_ok=True)
     forecast_path = out_dir / f'{ticker.lower()}_stage5_forecast.py'
     trace_path = out_dir / f'{ticker}_stage5_trace.md'
