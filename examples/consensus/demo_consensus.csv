@@ -1,0 +1,36 @@
+metric,period,value
+revenue,Q1 FY26,110
+gross_profit,Q1 FY26,42.9
+adj_ebit,Q1 FY26,19.8
+adj_ni,Q1 FY26,14.3
+revenue,Q2 FY26,113
+gross_profit,Q2 FY26,44.07
+adj_ebit,Q2 FY26,20.34
+adj_ni,Q2 FY26,14.69
+revenue,Q3 FY26,117
+gross_profit,Q3 FY26,45.63
+adj_ebit,Q3 FY26,21.06
+adj_ni,Q3 FY26,15.21
+revenue,Q4 FY26,120
+gross_profit,Q4 FY26,46.8
+adj_ebit,Q4 FY26,21.6
+adj_ni,Q4 FY26,15.6
+revenue,FY25,418
+gross_profit,FY25,163.02
+revenue,FY26,460
+gross_profit,FY26,179.4
+adj_ebit,FY26,82.8
+adj_ni,FY26,59.8
+fcf,FY26,55.2
+revenue,FY27,499
+gross_profit,FY27,194.61
+adj_ebit,FY27,89.82
+adj_ni,FY27,64.87
+fcf,FY27,59.88
+revenue,FY28,543
+gross_profit,FY28,211.77
+adj_ebit,FY28,97.74
+adj_ni,FY28,70.59
+fcf,FY28,65.16
+eps,Q1 FY26,0.42
+kpi:units,Q1 FY26,10.5

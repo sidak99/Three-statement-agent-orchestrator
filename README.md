@@ -12,11 +12,12 @@ python -X utf8 Builders/3-statement/demo_model_agent.py --out-dir demo-output
 python -X utf8 Builders/3-statement/run_self_tests.py
 ~~~
 
-The demo writes the historical input, reported numbers, row-map trace, generated config, model template, and `demo-output/DEMO_Model_May_26.xlsx`. It checks that the workbook contains the expected tabs and that historical and forecast revenue link to the source and Build tabs. Its invented inputs and minimal template are for exercising the builder. Full financial validation uses the workflow below.
+The demo writes the historical input, reported numbers, row-map trace, CSV consensus import, generated config, model template, and `demo-output/DEMO_Model_May_26.xlsx`. It checks that the workbook contains the expected tabs and that historical and forecast revenue link to the source and Build tabs. Its invented inputs and minimal template are for exercising the builder. Full financial validation uses the workflow below.
 
 ## Build your own agent
 
 - Follow the [agent integration guide](SETUP.md) for the CLI contract, input formats, analyst checkpoints, and final evidence.
+- Use the [consensus CSV guide](skills/consensus_csv.md) to bring estimates from your own source.
 - Use the [architecture guide](ARCHITECTURE.md) to see how the stages, sector modules, and workbook checks fit together.
 - For Claude Code, run `/build_ticker <TICKER>` after preparing your inputs. The same Python entry points work with other agent runtimes.
 

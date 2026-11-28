@@ -121,25 +121,39 @@ def load_guidance_snippets(ticker: str, override_dir: Optional[Path]) -> dict:
 
 
 def load_consensus_snippet(ticker: str, override: Optional[Path]) -> tuple[dict, dict]:
-    """Load Stage 4 consensus snippet (a Python file with `CONSENSUS = ConsensusData(...)`).
+    """Return the standard and sector estimates from a Stage 4 snippet."""
+    path = override or (ticker_models_dir(ticker) / f'{ticker}_stage4_consensus_snippet.py')
+    snapshot = load_consensus_snapshot(path)
+    return (dict(snapshot.values), dict(snapshot.kpi_values)) if snapshot else ({}, {})
 
-    Returns: (values_dict, kpi_values_dict). Both dict[(metric, col_letter)] = value.
-    """
-    path = override or (ticker_models_dir(ticker)
-                          / f'{ticker}_stage4_consensus_snippet.py')
+
+def load_consensus_snapshot(path: Path):
+    """Read the reviewed Stage 4 snippet including provider metadata."""
     if not path.exists():
-        return ({}, {})
-    # exec() in a controlled namespace with a stub ConsensusData
+        return None
     from ticker_config import ConsensusData
-    ns = {'ConsensusData': ConsensusData}
+
+    namespace = {'ConsensusData': ConsensusData}
     try:
-        exec(path.read_text(encoding='utf-8'), ns)
-        cons = ns.get('CONSENSUS')
-        if cons is None:
-            return ({}, {})
-        return (dict(cons.values), dict(cons.kpi_values))
+        exec(path.read_text(encoding='utf-8'), namespace)
+        return namespace.get('CONSENSUS')
     except Exception:
-        return ({}, {})
+        return None
+
+
+def csv_forecast_periods(period_columns: dict[str, str], last_reported: str) -> tuple[list[str], list[str]]:
+    from model_period_layout import fiscal_period
+
+    last_slot, last_year = fiscal_period(last_reported)
+    final_slot = last_slot in ('', 'Q4', 'H2')
+    subannual, annual = [], []
+    for label in period_columns:
+        slot, year = fiscal_period(label)
+        if slot and (year, slot) > (last_year, last_slot):
+            subannual.append(label)
+        if not slot and year >= last_year + int(final_slot):
+            annual.append(label)
+    return subannual, annual
 
 
 # ---------------------------------------------------------------------------
@@ -228,7 +242,8 @@ def forecast_periods(last_reported: str, n_qtr: int = 23,
 # ---------------------------------------------------------------------------
 
 def build_base_case_revenue(periods: list[str], guidance: dict, consensus: dict,
-                             last_reported: str, half_beat: dict) -> list[dict]:
+                             last_reported: str, half_beat: dict,
+                             period_columns: dict[str, str] | None = None) -> list[dict]:
     """For each forecast period, derive Base case revenue:
        - If guidance exists for this period: Base = guide-mid + half-beat
        - Elif consensus exists: Base = cons (anchored per [[feedback-base-case-consensus-anchor]])
@@ -239,7 +254,10 @@ def build_base_case_revenue(periods: list[str], guidance: dict, consensus: dict,
     rev_bps = half_beat.get('rev_yy_bps', 0) / 10000.0  # bps → decimal
     rows = []
     for p in periods:
-        col = period_to_col_letter(p, last_reported=last_reported)
+        col = (
+            period_columns.get(p, '') if period_columns is not None
+            else period_to_col_letter(p, last_reported=last_reported)
+        )
         guide_lo = guidance.get(('revenue', col, 'low'))
         guide_hi = guidance.get(('revenue', col, 'high'))
         guide_mid_pt = guidance.get(('revenue', col, 'mid'))
@@ -279,7 +297,7 @@ def build_base_case_revenue(periods: list[str], guidance: dict, consensus: dict,
 
 def build_base_case_margin(metric: str, periods: list[str], guidance: dict,
                             consensus: dict, last_reported: str,
-                            half_beat: dict) -> list[dict]:
+                            half_beat: dict, period_columns: dict[str, str] | None = None) -> list[dict]:
     """Same shape as build_base_case_revenue but for a margin metric
     (gross_margin / adj_ebitda_margin / adj_op_income).
 
@@ -295,7 +313,10 @@ def build_base_case_margin(metric: str, periods: list[str], guidance: dict,
 
     rows = []
     for p in periods:
-        col = period_to_col_letter(p, last_reported=last_reported)
+        col = (
+            period_columns.get(p, '') if period_columns is not None
+            else period_to_col_letter(p, last_reported=last_reported)
+        )
         guide_lo = guidance.get((metric, col, 'low'))
         guide_hi = guidance.get((metric, col, 'high'))
         guide_mid_pt = guidance.get((metric, col, 'mid'))
@@ -681,8 +702,28 @@ def main():
         print(f"[stage5] No research_data.json found")
 
     # 3. Load Stage 3 guidance + Stage 4 consensus
-    guidance = load_guidance_snippets(ticker, args.guidance_dir)
-    consensus, _kpi_cons = load_consensus_snippet(ticker, args.consensus_snippet)
+    guidance = load_guidance_snippets(ticker, args.guidance_dir or args.out_dir)
+    snippet_path = args.consensus_snippet or (_out0 / f'{ticker}_stage4_consensus_snippet.py')
+    snapshot = load_consensus_snapshot(snippet_path)
+    if snapshot is None and snippet_path.exists():
+        ap.exit(1, f'Could not load consensus snippet {snippet_path}\n')
+    consensus = snapshot.values if snapshot else {}
+    period_columns = None
+    if getattr(snapshot, 'input_format', '') == 'csv':
+        from stage4_consensus_csv import csv_artifact, csv_fingerprint
+
+        check_path = snippet_path.with_name(f'{ticker}_stage4_check.json')
+        input_path = snippet_path.with_name(f'{ticker}_stage4_consensus_input.json')
+        try:
+            check = json.loads(check_path.read_text(encoding='utf-8'))
+            record = json.loads(input_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as exc:
+            ap.exit(1, f'CSV consensus Stage 4 evidence unavailable: {exc}\n')
+        if record != csv_artifact(snapshot, ticker) or check.get('consensus_fingerprint') != csv_fingerprint(snapshot, ticker):
+            ap.exit(1, 'CSV consensus differs from the snapshot verified by Stage 4. Reimport the CSV.\n')
+        if check.get('pass_status') != 'PASS':
+            ap.exit(1, 'CSV consensus must pass Stage 4 before drafting forecasts.\n')
+        period_columns = snapshot.period_columns
     print(f"[stage5] Loaded {len(guidance)} guidance tuples, {len(consensus)} consensus tuples")
 
     # 4. Determine mode
@@ -704,19 +745,22 @@ def main():
     print(f"[stage5] Archetype: {archetype}; half-beat: {half_beat}")
 
     # 6. Enumerate forecast periods (quarterly + annual)
-    qtr_periods, ann_periods = forecast_periods(last_reported)
+    if period_columns is None:
+        qtr_periods, ann_periods = forecast_periods(last_reported)
+    else:
+        qtr_periods, ann_periods = csv_forecast_periods(period_columns, last_reported)
     all_periods = qtr_periods + ann_periods
     print(f"[stage5] Forecast periods: {len(qtr_periods)} Q + {len(ann_periods)} annual")
 
     # 7. Build Base case revenue trajectory
-    rev_rows = build_base_case_revenue(all_periods, guidance, consensus, last_reported, half_beat)
+    rev_rows = build_base_case_revenue(all_periods, guidance, consensus, last_reported, half_beat, period_columns)
     rev_with_base = sum(1 for r in rev_rows if r['base'] is not None)
     print(f"[stage5] Revenue Base case: {rev_with_base}/{len(rev_rows)} periods populated")
 
     # 8. Build margin trajectories (gross_margin + adj_ebitda_margin)
     margin_rows: dict[str, list[dict]] = {}
     for metric in ('gross_margin', 'adj_ebitda_margin'):
-        rows = build_base_case_margin(metric, all_periods, guidance, consensus, last_reported, half_beat)
+        rows = build_base_case_margin(metric, all_periods, guidance, consensus, last_reported, half_beat, period_columns)
         # Only include if at least one row has guide-mid (else all TODOs — noisy)
         if any(r['guide_mid'] is not None for r in rows):
             margin_rows[metric] = rows

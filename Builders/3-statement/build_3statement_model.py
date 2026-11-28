@@ -34,6 +34,7 @@ from openpyxl.utils import get_column_letter, column_index_from_string
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'config_examples'))
 from ticker_config import TickerConfig
+from model_period_layout import build_annual_col_map, compute_period_layout
 
 
 # -------------------- Load per-ticker config --------------------
@@ -81,86 +82,6 @@ ALL_QTR_COLS      = None
 PREV_YEAR_OFFSET  = None  # 4 for quarterly, 2 for semi-annual
 REPORTING_FREQ    = None
 
-
-def _scan_canalyst_period_cols(can_ws, time_axis) -> list[int]:
-    """Find Canalyst cols matching reporting_frequency, ending at last_reported_period.
-
-    Strategy: scan label row r5 for cells matching the period prefix
-    (Q1-/Q2-/Q3-/Q4- for quarterly; H1-/H2- for semi-annual; FY for annual),
-    walking backwards from last_reported_period for hist_periods_kept periods.
-    """
-    freq = time_axis.reporting_frequency
-    last_period = time_axis.last_reported_period.strip()
-
-    # Parse 'Q1 FY26' / 'H2 FY25' / 'FY25' -> Canalyst label like 'Q1-2026' / 'H2-2025' / 'FY2025'
-    parts = last_period.split()
-    if freq == 'annual':
-        fy_num = int(last_period.replace('FY', ''))
-        target_label = f'FY{2000 + fy_num if fy_num < 50 else 1900 + fy_num}'
-    else:
-        period_tok, fy_tok = parts
-        fy_num = int(fy_tok.replace('FY', ''))
-        cal_year = 2000 + fy_num if fy_num < 50 else 1900 + fy_num
-        target_label = f'{period_tok}-{cal_year}'
-
-    # Locate target col
-    target_col = None
-    for c in range(1, can_ws.max_column + 1):
-        v = can_ws.cell(5, c).value
-        if v == target_label:
-            target_col = c
-            break
-    if target_col is None:
-        raise ValueError(f"Could not find Canalyst label '{target_label}' in row 5")
-
-    # Determine which prefixes count as period cols (excluding FY-totals)
-    if freq == 'quarterly':
-        period_prefixes = ('Q1-', 'Q2-', 'Q3-', 'Q4-')
-    elif freq == 'semi_annual':
-        period_prefixes = ('H1-', 'H2-')
-    elif freq == 'annual':
-        period_prefixes = ('FY',)
-    else:
-        raise ValueError(f"Unsupported reporting_frequency: {freq}")
-
-    # Walk backward, collecting matching period cols
-    hist_cols = []
-    for c in range(target_col, 0, -1):
-        v = can_ws.cell(5, c).value
-        if v and isinstance(v, str) and v.startswith(period_prefixes):
-            hist_cols.append(c)
-            if len(hist_cols) >= time_axis.hist_periods_kept:
-                break
-    hist_cols.reverse()  # oldest -> newest
-    return hist_cols
-
-
-def _compute_period_layout(can_ws, time_axis):
-    """Return dict of period-layout constants for the active reporting frequency.
-
-    Hist cols start at template col K (=11) and fill sequentially. Forecast cols
-    immediately follow. Unused cols (if N_hist + N_fcst < 44) remain blank in the
-    quarterly-tuned template.
-    """
-    freq = time_axis.reporting_frequency
-    n_fcst = time_axis.forecast_periods
-    can_hist = _scan_canalyst_period_cols(can_ws, time_axis)
-    n_hist = len(can_hist)
-
-    tpl_hist = list(range(11, 11 + n_hist))
-    tpl_fcst = list(range(11 + n_hist, 11 + n_hist + n_fcst))
-    all_cols = tpl_hist + tpl_fcst
-
-    prev_year_offset = {'quarterly': 4, 'semi_annual': 2, 'annual': 1}[freq]
-
-    print(f"    Period layout ({freq}): {n_hist} hist + {n_fcst} fcst = {len(all_cols)} cols. "
-          f"Canalyst hist range: col {can_hist[0]}..{can_hist[-1]}. "
-          f"Prev-year offset: {prev_year_offset}.")
-    return {
-        'CAN_HIST': can_hist, 'TPL_HIST': tpl_hist, 'TPL_FCST': tpl_fcst,
-        'ALL_COLS': all_cols, 'PREV_YEAR_OFFSET': prev_year_offset,
-        'REPORTING_FREQ': freq,
-    }
 
 # -------------------- Canalyst row maps (from CONFIG — ticker-specific) --------------------
 # Maps firm-template Model tab rows to Canalyst row positions.
@@ -241,7 +162,10 @@ FONT_LINK         = Font(name='Calibri', size=10, color='008000')  # green (Mode
 VA_CONSENSUS_MNDY = CONFIG.consensus.values            # dict[(metric, col_letter), float]
 MNDY_GUIDANCE     = CONFIG.guidance.values             # dict[(metric, col_letter, 'low'/'high'/'mid'), float]
 VA_CONSENSUS_METADATA = {
-    'source': CONFIG.consensus.snapshot_date.split('|')[0] if '|' in CONFIG.consensus.snapshot_date else 'Visible Alpha',
+    'source': CONFIG.consensus.source or (
+        CONFIG.consensus.snapshot_date.split('|')[0]
+        if '|' in CONFIG.consensus.snapshot_date else 'Visible Alpha'
+    ),
     'snapshot_date': CONFIG.consensus.snapshot_date,
     'schedule_pulled': CONFIG.consensus.schedules,
     'custom_consensus_date': CONFIG.consensus.custom_consensus_date,
@@ -355,7 +279,9 @@ if ws_model.cell(89, 1).value and 'Q/Q flowthrough' in str(ws_model.cell(89, 1).
 can_ws = can_wb['Model']
 
 # Compute mode-aware period layout (must happen before any downstream code that uses cols)
-_layout = _compute_period_layout(can_ws, CONFIG.time_axis)
+_layout = compute_period_layout(can_ws, CONFIG.time_axis)
+print(f"    Period layout ({_layout['REPORTING_FREQ']}): "
+      f"{len(_layout['TPL_HIST'])} hist + {len(_layout['TPL_FCST'])} forecast periods.")
 CAN_QTR_COLS_HIST = _layout['CAN_HIST']
 TPL_QTR_COLS_HIST = _layout['TPL_HIST']
 TPL_QTR_COLS_FCST = _layout['TPL_FCST']
@@ -782,50 +708,7 @@ else:
 # matching FY labels in Model row 3 -> only matches the annual columns.
 print("    Populating annual columns BG-BR (cols 59-70)...")
 
-def _build_annual_col_map():
-    """Build ANNUAL_COL_MAP dynamically from period layout + reporting frequency.
-
-    Each FY bucket = `periods_per_fy` period cols (4 quarterly, 2 semi-annual, 1 annual).
-    Hist FYs get no 'E' suffix; partial-last-FY or forecast FYs get 'E'.
-    """
-    periods_per_fy = {'quarterly': 4, 'semi_annual': 2, 'annual': 1}[REPORTING_FREQ]
-    parts = CONFIG.time_axis.last_reported_period.strip().split()
-    last_fy = int(parts[-1].replace('FY', ''))
-    if REPORTING_FREQ == 'annual':
-        last_pos_in_fy = 1
-    else:
-        last_pos_in_fy = int(parts[0][1:])  # Q1 -> 1, H2 -> 2
-    last_fy_is_complete = (last_pos_in_fy == periods_per_fy)
-    threshold_fy = last_fy if last_fy_is_complete else (last_fy - 1)
-    # n_full_hist_fys = FYs BEFORE the last (potentially partial) FY
-    n_hist = len(TPL_QTR_COLS_HIST)
-    # Align FY chunks to FISCAL-year boundaries. If the hist data starts mid-FY (first quarter
-    # is not fiscal-Q1), chunk-by-4-from-index-0 straddles FYs -> annual boundary dates land on
-    # the wrong quarter (e.g. SONO Sept-FYE hist starting Q2-2021 summed Q2..Q1 -> Dec boundary,
-    # breaking FY26/FY27 annuals). Skip the leading partial-FY quarters so each chunk = one FY.
-    skip = (n_hist - last_pos_in_fy) % periods_per_fy
-    n_full_hist_fys = (n_hist - skip - last_pos_in_fy) // periods_per_fy
-    start_fy = last_fy - n_full_hist_fys
-
-    all_periods = TPL_QTR_COLS_HIST + TPL_QTR_COLS_FCST
-    col_map = {}
-    annual_col_start = 60
-    for j, i in enumerate(range(skip, len(all_periods), periods_per_fy)):
-        chunk = all_periods[i : i + periods_per_fy]
-        if len(chunk) < periods_per_fy:
-            # Partial chunk (e.g. if total cols doesn't divide evenly) — skip
-            break
-        annual_col = annual_col_start + j
-        if annual_col > 70:
-            break
-        fy_year = start_fy + j
-        fy_year_4digit = 2000 + fy_year if fy_year < 50 else 1900 + fy_year
-        fy_label = f'FY{fy_year_4digit}' if fy_year <= threshold_fy else f'FY{fy_year_4digit}E'
-        col_map[annual_col] = (fy_label, chunk)
-    return col_map
-
-
-ANNUAL_COL_MAP = _build_annual_col_map()
+ANNUAL_COL_MAP = build_annual_col_map(TPL_QTR_COLS_HIST, TPL_QTR_COLS_FCST, CONFIG.time_axis)
 print(f"    Annual col map ({len(ANNUAL_COL_MAP)} FYs): "
       f"{list(ANNUAL_COL_MAP.values())[0][0]}..{list(ANNUAL_COL_MAP.values())[-1][0]}")
 

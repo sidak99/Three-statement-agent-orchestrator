@@ -78,22 +78,36 @@ def _assess_va_freshness(config, ticker):
       the fleet carries accepted-stale-age dispositions, e.g. MNDY); FRESH/EARLY_POSTPRINT/MISSING -> PASS.
     Returns (ok, detail, status)."""
     import check_va_freshness as cvf
-    snap = getattr(getattr(config, 'consensus', None), 'snapshot_date', None)
+    consensus = getattr(config, 'consensus', None)
+    snap = getattr(consensus, 'snapshot_date', None)
+    from_csv = getattr(consensus, 'input_format', '') == 'csv'
     tu = ticker.upper()
     man = cvf.load_manifest()
-    if man.get(tu, {}).get('pulled_at'):
+    if from_csv:
+        if not snap:
+            return False, f'No dated CSV consensus snapshot for {tu}', 'MISSING'
+        use_man = {tu: {**man.get(tu, {}), 'pulled_at': snap}}
+    elif man.get(tu, {}).get('pulled_at'):
         use_man = man
     elif snap:
         use_man = {tu: {'pulled_at': snap}}
     else:
         use_man = {}
-    r = cvf.assess(tu, use_man, ledger=cvf.load_events_ledger())
+    date_overrides = {}
+    if from_csv:
+        date_overrides = {
+            'print_date_override': config.time_axis.last_reported_print_date,
+            'period_override': config.time_axis.last_reported_period,
+        }
+    r = cvf.assess(tu, use_man, ledger=cvf.load_events_ledger(), **date_overrides)
     st = r['status']
     if st == 'STALE_EVENT':
         return False, f"RE-PULL — {r['detail']}", st
     if st == 'STALE_AGE':
         return True, f"[advisory, non-blocking] {r['detail']}", st
     if st == 'MISSING':
+        if from_csv:
+            return False, r['detail'], st
         return True, f"[advisory] no VA pull record + no cons snapshot for {tu} — manual freshness check.", st
     return True, r['detail'], st  # FRESH / EARLY_POSTPRINT
 
@@ -555,7 +569,7 @@ def main():
     # Reconciled onto check_va_freshness (va_pull_manifest + the shared earnings_events ledger + 30d age
     # backstop) — ONE source of truth, replacing the prior snapshot>=period_end+30d heuristic. STALE_EVENT
     # blocks (a real occurred event moved cons); STALE_AGE is advisory (calendar age was never a G9 blocker).
-    print(colored("\n[G9] VA consensus freshness (event-relative: manifest + earnings-events ledger)...", 'blue'))
+    print(colored("\n[G9] Consensus freshness (event-relative: manifest + earnings-events ledger)...", 'blue'))
     try:
         ok, detail, _g9_status = _assess_va_freshness(config, T)
         ok, line = gate('G9 VA cons freshness (event-relative)', ok, detail)

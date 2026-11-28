@@ -212,6 +212,9 @@ def build_methodology_tab(out_wb, config):
     row += 1
 
     row = _add_section_header(ws, row, 'Consensus snapshot', level=2)
+    if config.consensus.source:
+        row = _add_kv(ws, row, '  Consensus provider:', config.consensus.source)
+        ws.cell(row - 1, 2).data_type = 's'
     row = _add_kv(ws, row, '  Snapshot date:', config.consensus.snapshot_date or '(none)')
     row = _add_kv(ws, row, '  Schedules pulled:', ', '.join(config.consensus.schedules) or '(none)')
     row = _add_kv(ws, row, '  Broker panel note:', config.consensus.broker_panel_note or '(none)')

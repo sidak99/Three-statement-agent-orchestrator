@@ -19,7 +19,7 @@ Use the same interpreter for each stage. Run the [synthetic example](README.md#r
 | --- | --- |
 | Historical workbook | An XLSX with a `Model` tab in the historical input layout used by the builder. Column A contains labels, row 4 contains period-end dates, and row 5 contains period labels such as `Q4-2025`. Match the statement sections and units to the builder's [input parser](Builders/3-statement/stage1b_value_match.py). |
 | Reported financials | A `reported.json` with `period`, an optional `source`, and `IS`, `BS`, and `CF` objects keyed by reported line label. Values are numeric in millions. See the file created by the demo. |
-| Guidance and consensus | The release text and a consensus snapshot from data sources you can use. The [guidance helper](Builders/3-statement/stage3_guidance.py) and [consensus helper](Builders/3-statement/stage4_va_post_process.py) define the accepted inputs and emit review artifacts. |
+| Guidance and consensus | The release text and a consensus snapshot from data sources you can use. Use the [guidance helper](Builders/3-statement/stage3_guidance.py) and either the [consensus CSV importer](skills/consensus_csv.md) or the [Visible Alpha JSON importer](Builders/3-statement/stage4_va_scrape_skill.md). |
 | Model template | A compatible XLSX with `Model`, `Summary`, and `Pasted_financials` tabs. The engine expects its row and column conventions. Use the demo to inspect the mechanics and the [builder](Builders/3-statement/build_3statement_model.py) to identify the expected financial row layout. |
 | Reviewed config | A Python module named `Builders/3-statement/config_examples/<ticker>_config.py` exporting `CONFIG`, a [TickerConfig](Builders/3-statement/ticker_config.py). Set absolute paths for the inputs, template, and output workbook. Use `Finance/<TICKER>/Models/` for the output and stage checks with the default workflow. |
 
@@ -35,7 +35,7 @@ python -X utf8 Builders/3-statement/stage2_build_tab_design.py ACME
 ~~~
 
 1. Review `<ticker>_draft_config.py`, the Stage 1b trace, and the Stage 2 plan. Record analyst approval of row mappings, sector, and KPIs at CP1.
-2. Run the guidance and consensus helpers with sourced inputs. Build the forecast curves with `stage5_forecast_curves.py`. Record analyst approval of the revenue and margin forecasts, valuation assumptions, and scenarios at CP2.
+2. Run the guidance helper and import your dated consensus snapshot from CSV or Visible Alpha JSON. Review the Stage 4 coverage check and carry the generated `CONSENSUS` into the config. Build the forecast curves with `stage5_forecast_curves.py`. Record analyst approval of the revenue and margin forecasts, valuation assumptions, and scenarios at CP2.
 3. Save the reviewed config under `config_examples/`, then build and audit it. Use the stage check files as gates and inspect any warning or failed check before advancing.
 
 ~~~powershell

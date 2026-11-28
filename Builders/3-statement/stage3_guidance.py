@@ -472,6 +472,7 @@ def main():
                     help="VERBATIM mgmt quote when margin guidance is qualitative-only (e.g. MZTI: "
                          "'offset through contractual pricing and our cost savings programs'). Same "
                          "verified-evidence semantics as --qualitative-revenue.")
+    ap.add_argument('--config', type=Path, help='Reviewed ticker draft for exact workbook period mapping')
     ap.add_argument('--last-reported', default='Q1 FY26',
                     help="Last reported period of the ticker (for col-letter mapping); default 'Q1 FY26'")
     args = ap.parse_args()
@@ -512,11 +513,28 @@ def main():
     print(f"[stage3] Matched {len(guidance)} metrics: {sorted(guidance.keys())}")
 
     # Map period label → col letter
-    col_letter = period_to_col_letter(args.period, last_reported=args.last_reported)
-    print(f"[stage3] Period '{args.period}' -> col '{col_letter}' (assuming last_reported='{args.last_reported}')")
+    default_dir = ticker_models_dir(ticker)
+    if args.config is None:
+        col_letter = period_to_col_letter(args.period, last_reported=args.last_reported)
+    else:
+        import runpy
+        from model_period_layout import canonical_period, consensus_period_columns
+
+        try:
+            config = runpy.run_path(str(args.config))['CONFIG']
+            if config.identity.ticker.upper() != ticker:
+                raise ValueError('The reviewed config ticker must match the selected ticker')
+            col_letter = consensus_period_columns(config).get(canonical_period(args.period), '')
+            if not col_letter:
+                raise ValueError(f'Period {args.period!r} is outside the configured model layout')
+            if config.identity.output_path:
+                default_dir = Path(config.identity.output_path).parent
+        except (OSError, ValueError, KeyError) as exc:
+            ap.exit(1, f'Could not map guidance to the model period: {exc}\n')
+    print(f"[stage3] Period '{args.period}' -> col '{col_letter}'")
 
     # Write trace
-    out_dir = args.out_dir or ticker_models_dir(ticker)
+    out_dir = args.out_dir or default_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     safe_period = args.period.replace(' ', '_').replace('/', '_')
     trace_path = out_dir / f'{ticker}_stage3_guidance_{safe_period}.md'

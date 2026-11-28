@@ -24,6 +24,7 @@ jobs:
       - run: python -m pip install "openpyxl>=3.1,<4"
       - run: python -X utf8 Builders/3-statement/run_self_tests.py
       - run: python -X utf8 Builders/3-statement/tests/smoke_sector_kpis.py
+      - run: python -X utf8 Builders/3-statement/tests/test_consensus_csv.py
       - run: python -X utf8 Builders/3-statement/demo_model_agent.py --out-dir demo-output
       - run: python -X utf8 Builders/3-statement/tests/test_alt_data_crosscheck.py
       - run: python -X utf8 Builders/3-statement/alt_data_crosscheck.py --config examples/alt-data/retail_config.json --csv examples/alt-data/retail_observations.csv --as-of 2026-07-15

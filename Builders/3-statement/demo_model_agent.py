@@ -11,7 +11,7 @@ from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 
-from project_paths import BUILDER_DIR
+from project_paths import BUILDER_DIR, PROJECT_ROOT
 
 TICKER = 'DEMO'
 
@@ -68,8 +68,10 @@ def write_demo_config(directory: Path) -> None:
 
     (directory / 'demo_config.py').write_text(
         '''from demo_draft_config import CONFIG
+from DEMO_stage4_consensus_snippet import CONSENSUS
 from ticker_config import BrandSegment, BuildSection, BuildTabPlan, DCFAssumptions, ScenarioCase, Scenarios
 
+CONFIG.consensus = CONSENSUS
 CONFIG.identity.sector = 'Consumer brand'
 CONFIG.identity.fallback_stock_price = 25.0
 # Review the mapped lines before the build, as an analyst would at CP1.
@@ -113,6 +115,13 @@ def run_demo(directory: Path) -> Path:
          '--out-dir', str(directory)],
         cwd=directory, check=True, timeout=120,
     )
+    subprocess.run(
+        [sys.executable, '-X', 'utf8', str(BUILDER_DIR / 'stage4_consensus_csv.py'),
+         TICKER, '--config', str(directory / 'demo_draft_config.py'),
+         '--csv', str(PROJECT_ROOT / 'examples' / 'consensus' / 'demo_consensus.csv'),
+         '--source', 'Synthetic consensus provider', '--snapshot-date', '2026-01-15'],
+        cwd=directory, check=True, timeout=120,
+    )
     write_demo_config(directory)
     env = os.environ.copy()
     env['PYTHONPATH'] = os.pathsep.join(filter(None, (str(directory), env.get('PYTHONPATH'))))
@@ -129,6 +138,10 @@ def run_demo(directory: Path) -> Path:
             raise RuntimeError(f'Synthetic build produced an unexpected workbook. Missing tabs: {missing}')
         if not str(workbook['Model']['O232'].value).startswith('=Build!'):
             raise RuntimeError('Synthetic build did not link forecast revenue to the Build tab.')
+        if workbook['Model']['O17'].value != 110:
+            raise RuntimeError('Synthetic build did not place CSV consensus in the Q1 FY26 revenue row.')
+        if workbook['Model']['BI17'].value != 460:
+            raise RuntimeError('Synthetic build did not place CSV consensus in the FY26 revenue row.')
         if workbook['Model']['K232'].data_type != 'f':
             raise RuntimeError('Synthetic build did not link historical revenue on the Model tab.')
     finally:

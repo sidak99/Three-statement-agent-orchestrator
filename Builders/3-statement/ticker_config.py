@@ -918,7 +918,7 @@ class Scenarios:
 
 @dataclass
 class ConsensusData:
-    """Visible Alpha consensus snapshot.
+    """Consensus snapshot imported from a provider or a CSV.
 
     `values`: standard P&L/CF metrics — keys are `(metric_name, col_letter) -> value`.
        Standard metric names: revenue, gross_profit, adj_ebitda, adj_ebit, adj_ni, fcf, eps.
@@ -1000,6 +1000,9 @@ class ConsensusData:
     # diagnose_gap artifact; magnitude_pct_of_gap >= 0.5; approved_by+date present; reject deferral/view
     # language. The critique agent independently re-verifies the citation. Logged + dashboard-surfaced.
     accepted_forecast_divergences: list = field(default_factory=list)
+    source: str = ''
+    input_format: str = ''
+    period_columns: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

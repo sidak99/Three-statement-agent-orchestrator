@@ -169,7 +169,9 @@ For the focal FY (current) and the last 4 prior quarterly prints:
 7. **Populate orange "Guidance" rows in Model tab** (r20/21 revenue, r82/83 op income, r71 EBITDA $, r80 EBITDA margin %, r194 FCF) — wired automatically by builder Step 6f from config.guidance.
 8. **Sanity check after load**: confirm at least 3 of (revenue, GM, EBITDA, op income, FCF, capex) have guidance values — if only 1-2 do, you missed transcript color. Re-read transcript.
 
-### Stage 4 — Pull consensus from Visible Alpha (focal ticker) [MANDATORY]
+### Stage 4 — Import consensus (focal ticker) [MANDATORY]
+
+An analyst-supplied [consensus CSV](consensus_csv.md) can feed the model at this stage. The steps below cover the Visible Alpha source.
 
 Follow `VA_Consensus_Gathering_skill.md`:
 

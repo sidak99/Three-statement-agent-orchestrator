@@ -19,12 +19,12 @@ This skill is the lightweight "trigger" for the orchestrator. The actual STAGE-B
 | 1+1b combined | `python Builders/3-statement/build_ticker_orchestrator.py <TICKER>` | Runs Stages 1 + 1b end-to-end and stitches | shipped |
 | **2 (BuildTabPlan)** (OWED) | `python Builders/3-statement/stage2_build_tab_design.py <TICKER>` | Drafts `BuildTabPlan` from research_data.json + Canalyst KPI scan + sector defaults | Step 2 |
 | 3 (guidance) | `python Builders/3-statement/stage3_guidance.py <TICKER> "<period>" --input <pr_text>` | Regex-extracts guidance from press-release text | shipped |
-| 4 (VA consensus) | `python Builders/3-statement/stage4_va_post_process.py <TICKER> --input <scrape.json>` | Takes agent's VA scrape JSON → emits ConsensusData snippet | shipped |
+| 4 (consensus) | [CSV importer](consensus_csv.md) or [Visible Alpha JSON importer](../Builders/3-statement/stage4_va_scrape_skill.md) | Emits a ConsensusData snippet for the model config | shipped |
 | **5 (forecast curves)** (OWED) | `python Builders/3-statement/stage5_forecast_curves.py <TICKER>` | Drafts `BuildAssumptions` + `Scenarios` + `DCF` per documented 5-step methodology + 6 sanity checks | Step 3 |
 | 6 (build) | `python Builders/3-statement/build_3statement_model.py <TICKER>` | Output workbook | shipped |
 | 7 (validate) | `python Builders/3-statement/validate_ticker.py <TICKER>` | 12-gate pipeline; G12 enforces critique trust ≥0.85 | shipped |
 
-For Stage 4's scrape JSON, follow the agent-driven workflow in `Builders/3-statement/stage4_va_scrape_skill.md`.
+For Stage 4, use the [CSV guide](consensus_csv.md) or the [Visible Alpha scrape workflow](../Builders/3-statement/stage4_va_scrape_skill.md).
 
 **Recall against ground truth** (per [[project-3stmt-orchestrator-phase4-stage1b]]): HUBS 91% on CanalystRowMaps; non-HUBS avg ~45% (KEYWORD-LIBRARY SHORTCUT inherits the same recall limits). Value-match Stage 1b (Step 4 below) is owed to remediate.
 
@@ -101,7 +101,9 @@ Per the orchestrator spec — including the research-driven KPI Build tab design
 4. Repeat for prior 4 quarters
 5. Paste merged GuidanceData snippet into the draft config
 
-### Stage 4 — VA Consensus pull [MANDATORY]
+### Stage 4 — Consensus estimates [MANDATORY]
+
+For an analyst-supplied export, follow the [consensus CSV guide](consensus_csv.md) and verify the generated Stage 4 check before drafting forecasts. For a Visible Alpha input, follow the steps below.
 
 - Playwright scrape `/mex/<TICKER>_<EXCH>/SCH/KV` + NMV/IS for quarterly + annual
 - Pull KPI-level consensus (active buyers / GMS / take rate / etc.) into `kpi_values`

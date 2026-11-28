@@ -9,7 +9,7 @@ scenarios) for any ticker, then validates it through ~100 audit gates.
 **9-stage pipeline** (see `skills/build_ticker_skill.md` for the authoritative spec):
 - **Stage 1 / 1b** — pull Canalyst, auto-draft the row-map (IS/BS/CF), trace to source.
 - **Stage 3** — guidance + track-record pull; classify the guider archetype.
-- **Stage 4** — Visible Alpha consensus pull across all forecast columns.
+- **Stage 4** — import dated [CSV consensus](skills/consensus_csv.md) or a Visible Alpha JSON scrape and check coverage across the model’s fiscal periods.
 - **Stage 5** — forecast curves off the finest disclosed revenue breakdown (geo × channel,
   units × ASP), calibrated to consensus + the archetype beat pattern.
 - **Stage 6** — build the workbook (`build_3statement_model.py`).
