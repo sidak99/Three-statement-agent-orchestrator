@@ -1,49 +1,52 @@
-# Setup — recreating this tooling in a new environment
+# Integrate a model-building agent
 
-## 1. Prerequisites
-- **Windows + Microsoft Excel** (required — the model audits drive Excel via COM / `win32com`).
-- **Python 3.13**.
-- **Claude Code** (the CLI) to run the slash commands + hooks.
+## Local setup
 
-## 2. Install
-```
+Run from the repository root in a checkout with Python 3.13. For full Excel validation, use Windows with desktop Excel installed.
+
+~~~powershell
 python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r requirements.txt
-```
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -X utf8 Builders/3-statement/run_self_tests.py
+~~~
 
-## 3. Credentials & data feeds (NOT shipped — provision your own)
-This export contains **no credentials**. Copy `.env.example` → `.env` and fill in the new
-environment's values:
-- **Snowflake** — new account id, user, role, warehouse, database, schema. Generate your
-  own RSA key-pair for key-pair auth; register the public key in the new Snowflake once.
-  (The old firm's account id was replaced with `YOUR_SNOWFLAKE_ACCOUNT` throughout.)
-- **Canalyst / Visible Alpha** — re-point the connectors to the new firm's own
-  subscriptions. The builder ships the code that *pulls/pastes* these feeds, not the data.
+Use the same interpreter for each stage. Run the [synthetic example](README.md#run-the-synthetic-example) first to see the files an agent passes between stages.
 
-## 4. Paths
-Files reference the original repo layout (`C:\Users\SidSingh\...` and the `Alt-Data`
-working tree). Update absolute paths to your new location — chiefly:
-- `CLAUDE.md` (project instructions + memory `@`-includes),
-- `.claude/settings.json` (hook paths, allowlists),
-- any skill that hardcodes a path.
-The `memory/*.md` files are personal notes and reference the old paths cosmetically; adjust
-as you go rather than up front.
+## Inputs and outputs
 
-## 5. Watchlist / universe
-The firm watchlist was **not** carried. Point the tooling at your own universe.
+| Input | What the adapter supplies |
+| --- | --- |
+| Historical workbook | An XLSX with a `Model` tab in the historical input layout used by the builder. Column A contains labels, row 4 contains period-end dates, and row 5 contains period labels such as `Q4-2025`. Match the statement sections and units to the builder's [input parser](Builders/3-statement/stage1b_value_match.py). |
+| Reported financials | A `reported.json` with `period`, an optional `source`, and `IS`, `BS`, and `CF` objects keyed by reported line label. Values are numeric in millions. See the file created by the demo. |
+| Guidance and consensus | The release text and a consensus snapshot from data sources you can use. The [guidance helper](Builders/3-statement/stage3_guidance.py) and [consensus helper](Builders/3-statement/stage4_va_post_process.py) define the accepted inputs and emit review artifacts. |
+| Model template | A compatible XLSX with `Model`, `Summary`, and `Pasted_financials` tabs. The engine expects its row and column conventions. Use the demo to inspect the mechanics and the [builder](Builders/3-statement/build_3statement_model.py) to identify the expected financial row layout. |
+| Reviewed config | A Python module named `Builders/3-statement/config_examples/<ticker>_config.py` exporting `CONFIG`, a [TickerConfig](Builders/3-statement/ticker_config.py). Set absolute paths for the inputs, template, and output workbook. Use `Finance/<TICKER>/Models/` for the output and stage checks with the default workflow. |
 
-## 6. Smoke test
-Once a data feed is wired, build one ticker end-to-end:
-```
-# via Claude Code:
-/build_ticker <TICKER>
-# or directly:
-python Builders/3-statement/build_3statement_model.py <TICKER>
-python Builders/3-statement/validate_ticker.py <TICKER>
-```
+Use a separate run directory per concurrent build. Keep historical inputs, licensed data, and credentials local. The generated draft is a Python module intended for inspection and editing before it is used by the builder.
 
-## 7. Note on the models
-`Finance/<TICKER>/` holds the 1,248 workbooks already built across 77 tickers, with their
-embedded Canalyst/Visible Alpha data. They open standalone in Excel. To *re-run* the
-builder/audits against them in the new environment you still need the feeds wired (§3).
+## Command sequence
+
+Replace `ACME` and the example paths with your local ticker and input files. An agent can invoke these commands using subprocess argument lists and inspect each exit status and its files.
+
+~~~powershell
+python -X utf8 Builders/3-statement/build_ticker_orchestrator.py ACME --canalyst-path .\inputs\historical.xlsx --reported .\inputs\reported.json
+python -X utf8 Builders/3-statement/stage2_build_tab_design.py ACME
+~~~
+
+1. Review `<ticker>_draft_config.py`, the Stage 1b trace, and the Stage 2 plan. Record analyst approval of row mappings, sector, and KPIs at CP1.
+2. Run the guidance and consensus helpers with sourced inputs. Build the forecast curves with `stage5_forecast_curves.py`. Record analyst approval of the revenue and margin forecasts, valuation assumptions, and scenarios at CP2.
+3. Save the reviewed config under `config_examples/`, then build and audit it. Use the stage check files as gates and inspect any warning or failed check before advancing.
+
+~~~powershell
+python -X utf8 Builders/3-statement/build_ticker.py ACME --no-open --strict
+python -X utf8 Builders/3-statement/validate_ticker.py ACME --skip-rebuild
+~~~
+
+For final validation, the independent critique must be saved as `Builders/3-statement/critiques/ACME_<YYYY-MM-DD>.md` with a trust score of at least 0.85. The validation script checks its freshness, coverage, and factual claims. Once those checks pass, call `produce_validation_evidence.py` with the recorded critique score, observed hard-fail count, a concise claim, and `--skip-rebuild`. The agent should report success only when the evidence command exits zero and its JSON reports `PASS`.
+
+~~~powershell
+python -X utf8 Builders/3-statement/produce_validation_evidence.py ACME --trust-score 0.87 --hard-fails 0 --claim "ACME model validated" --skip-rebuild
+~~~
+
+The values in this example are illustrative. Inspect `.claude/evidence/ACME_validation_evidence.json` for the actual audit results and validity window.

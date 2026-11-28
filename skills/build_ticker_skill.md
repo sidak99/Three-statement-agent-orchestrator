@@ -4,7 +4,7 @@ When the user types `/build_ticker <TICKER>` (e.g. `/build_ticker HUBS`), execut
 
 ## What this skill replaces
 
-This skill is the lightweight "trigger" for the orchestrator. The actual STAGE-BY-STAGE methodology lives at `Alt-Data/skills/3statement_orchestrator_agent.md` — read that FIRST when this skill is invoked.
+This skill is the lightweight "trigger" for the orchestrator. The actual STAGE-BY-STAGE methodology lives at `skills/3statement_orchestrator_agent.md` — read that FIRST when this skill is invoked.
 
 ## Phase 4 helpers — USE these instead of doing manual work
 
@@ -24,7 +24,7 @@ This skill is the lightweight "trigger" for the orchestrator. The actual STAGE-B
 | 6 (build) | `python Builders/3-statement/build_3statement_model.py <TICKER>` | Output workbook | shipped |
 | 7 (validate) | `python Builders/3-statement/validate_ticker.py <TICKER>` | 12-gate pipeline; G12 enforces critique trust ≥0.85 | shipped |
 
-For Stage 4's scrape JSON, follow the agent-driven workflow in `Alt-Data/skills/stage4_va_scrape_skill.md`.
+For Stage 4's scrape JSON, follow the agent-driven workflow in `Builders/3-statement/stage4_va_scrape_skill.md`.
 
 **Recall against ground truth** (per [[project-3stmt-orchestrator-phase4-stage1b]]): HUBS 91% on CanalystRowMaps; non-HUBS avg ~45% (KEYWORD-LIBRARY SHORTCUT inherits the same recall limits). Value-match Stage 1b (Step 4 below) is owed to remediate.
 
@@ -39,7 +39,7 @@ After Steps 1-4: Phase 4 truly complete; Phase 5 sector expansion (semis/industr
 
 ## Stage 0b — Deep Dive (design + authoring → the `deep_dive` skill)
 
-**The deep-dive report's creation, design, authoring standard, chart construction, and two-phase render are owned by `Alt-Data/skills/deep_dive_skill.md` (invocable as `/deep_dive`). READ THAT before generating or editing any deep dive.** build_ticker only owns the orchestration hooks below (when to call it + the data-flow contract). A deep-dive design change lands in the deep_dive skill, not here.
+**The deep-dive report's creation, design, authoring standard, chart construction, and two-phase render are owned by `skills/deep_dive_skill.md` (invocable as `/deep_dive`). READ THAT before generating or editing any deep dive.** build_ticker only owns the orchestration hooks below (when to call it + the data-flow contract). A deep-dive design change lands in the deep_dive skill, not here.
 
 **research_data.json contract (build-pipeline-relevant):** `generate_deep_dive(ticker, research_data)` saves `Research/<YYYY-MM-DD>_<TICKER>_DeepDive.docx` (analyst-readable) AND `Research/<YYYY-MM-DD>_research_data.json` (machine-readable). Downstream stages read it selectively — Stage 2 reads `operating_drivers` + `business_model` + `growth_strategy`; Stage 5 reads `guidance_track_record` + `scenarios`. **These machine-read keys are a contract: presentation upgrades must be ADDITIVE (new keys / richer field shapes), never removing or renaming `operating_drivers` / `business_model` / `growth_strategy` / `guidance_track_record` / `scenarios`.**
 
@@ -57,7 +57,7 @@ Do NOT spawn Agent sub-agents to read/digest source materials (expert calls, ear
 
 ### Stage 0a + 0b — Materials intake + Deep Dive generation → run the `deep_dive` skill
 
-**Execute `Alt-Data/skills/deep_dive_skill.md` ("Generation execution" section) for Stages 0a + 0b** — materials intake (`materials_intake.ensure_intake_folder` + analyst prompt + `discover_materials`), the source + MANDATORY IR-deck sweep, the 12-section `research_data` synthesis, and `generate_deep_dive(ticker, research_data)` (Phase A). That skill owns the how; the only build-orchestration requirements are:
+**Execute `skills/deep_dive_skill.md` ("Generation execution" section) for Stages 0a + 0b** — materials intake (`materials_intake.ensure_intake_folder` + analyst prompt + `discover_materials`), the source + MANDATORY IR-deck sweep, the 12-section `research_data` synthesis, and `generate_deep_dive(ticker, research_data)` (Phase A). That skill owns the how; the only build-orchestration requirements are:
 - Deep Dive is **default ON** and must complete + be delivered BEFORE Stage 1 (see Rules: DEEP DIVE FIRST).
 - It persists `research_data.json` (the Stage 2 + Stage 5 contract above).
 - Tell the analyst where it saved + est. 30-45 min read, then proceed to Stage 1.
@@ -68,11 +68,11 @@ Standard per `3statement_orchestrator_agent.md` Stage 0.
 
 ### Stage 1 + 1b — Orchestrator wrapper (mechanical)
 
-1. Verify Canalyst file at `Alt-Data/Finance/<TICKER>/Models/Canalyst/*.xlsx` (or `Models/<ticker>*.xlsx` for MNDY-style placement).
+1. Verify Canalyst file at `Finance/<TICKER>/Models/Canalyst/*.xlsx` (or `Models/<ticker>*.xlsx` for MNDY-style placement).
 2. If not found, ask analyst to download + drop at standard path.
 3. **Run the orchestrator wrapper** — it does Stages 1 + 1b in one command:
    ```
-   python Builders/3-statement/build_ticker_orchestrator.py <TICKER>
+   python -X utf8 Builders/3-statement/build_ticker_orchestrator.py <TICKER> --reported <reported.json>
    ```
 4. Read the emitted `<TICKER>_orchestrator_summary.md` — it tells you what's mechanically filled vs what's pending at each downstream stage.
 5. Read `<TICKER>_stage1b_trace.md` — shows the proposed CanalystRowMaps + ALL alternates per slot. Flag any mismatches for the CP1 review.
@@ -96,7 +96,7 @@ Per the orchestrator spec — including the research-driven KPI Build tab design
 
 **Use the helper** (`stage3_guidance.py`):
 1. Agent: WebFetch the press release URL — get raw text
-2. Save text to `Alt-Data/Finance/<TICKER>/Models/raw_pr_<period>.txt`
+2. Save text to `Finance/<TICKER>/Models/raw_pr_<period>.txt`
 3. Run: `python Builders/3-statement/stage3_guidance.py <TICKER> "Q2 FY26" --input raw_pr_q1_fy26.txt`
 4. Repeat for prior 4 quarters
 5. Paste merged GuidanceData snippet into the draft config
@@ -108,8 +108,8 @@ Per the orchestrator spec — including the research-driven KPI Build tab design
 - Standard rev/GP/EBITDA/EBIT/NI/FCF for Model tab consensus rows
 
 **Use the scrape skill + post-processor** (`stage4_va_scrape_skill.md` + `stage4_va_post_process.py`):
-1. Agent: drive Playwright MCP per `Alt-Data/skills/stage4_va_scrape_skill.md` workflow (navigate, expand FY columns, scrape numeric cells)
-2. Agent: emit scrape JSON to `Alt-Data/Finance/<TICKER>/Models/<TICKER>_va_scrape.json`
+1. Agent: drive Playwright MCP per `Builders/3-statement/stage4_va_scrape_skill.md` workflow (navigate, expand FY columns, scrape numeric cells)
+2. Agent: emit scrape JSON to `Finance/<TICKER>/Models/<TICKER>_va_scrape.json`
 3. Run: `python Builders/3-statement/stage4_va_post_process.py <TICKER> --input <TICKER>_va_scrape.json --last-reported "Q1 FY26"`
 4. Paste emitted snippet into the draft config (replacing CONSENSUS placeholder)
 5. Verify coverage matrix in `<TICKER>_stage4_consensus_trace.md` — no `_no_` cells for standard metrics in forecast periods.
@@ -180,7 +180,7 @@ This is the fundamental-investor build for a cost-squeeze name: bottom-up from t
 
 1. Run `python audit_model_build_wiring.py <TICKER>` (0 failures required across all 10 checks)
 2. Run `python assumption_sanity_check_generic.py <TICKER>` (0 failures required)
-3. If existing workbook present: archive prior to `Alt-Data/Finance/<TICKER>/Models/archive/<YYYY-MM-DD>/`
+3. If existing workbook present: archive prior to `Finance/<TICKER>/Models/archive/<YYYY-MM-DD>/`
 4. Open in Excel for analyst review
 5. Brief the analyst: "Model is at `<path>`. Deep Dive at `<path>`. Methodology tab inside the workbook."
 
@@ -205,9 +205,9 @@ If the analyst invokes `/build_ticker <TICKER>` for an EXISTING ticker (Canalyst
 
 ## Reference
 
-- Orchestrator playbook: `Alt-Data/skills/3statement_orchestrator_agent.md`
-- VA scraping skill: `Alt-Data/skills/VA_Consensus_Gathering_skill.md`
-- Reference deep dives: `Alt-Data/Initiation Report/References/` (MDB/FIGMA/JFROG)
+- Orchestrator playbook: `skills/3statement_orchestrator_agent.md`
+- VA scraping skill: `skills/VA_Consensus_Gathering_skill.md`
+- Reference deep dives: `Initiation Report/References/` (MDB/FIGMA/JFROG)
 - Memory rules: `~/.claude/projects/C--Users-SidSingh/memory/MEMORY.md` — read all feedback_*.md files relevant to 3-stmt build
-- Audit framework: `Alt-Data/Builders/3-statement/audit_model_build_wiring.py` (10 checks)
-- Sanity check framework: `Alt-Data/Builders/3-statement/assumption_sanity_check_generic.py`
+- Audit framework: `Builders/3-statement/audit_model_build_wiring.py` (10 checks)
+- Sanity check framework: `Builders/3-statement/assumption_sanity_check_generic.py`
