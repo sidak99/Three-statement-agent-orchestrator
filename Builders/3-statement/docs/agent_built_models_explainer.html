@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent-Built Financial Models — How It Works</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root {
+    --bg: #0f1419;
+    --card: #1a2129;
+    --card2: #212a34;
+    --ink: #e8edf2;
+    --muted: #93a1b0;
+    --accent: #4fc3f7;
+    --green: #66bb6a;
+    --amber: #ffb74d;
+    --red: #ef5350;
+    --line: #2c3845;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.5px; }
+  h2 { font-size: 21px; font-weight: 650; margin-bottom: 6px; }
+  h3 { font-size: 15px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 15px; margin-top: 8px; max-width: 820px; }
+  section { margin-top: 48px; }
+  .section-tag {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--accent); margin-bottom: 8px;
+  }
+  .lede { color: var(--muted); font-size: 14px; margin: 6px 0 20px; max-width: 860px; }
+
+  /* hero stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 28px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .stat .num { font-size: 30px; font-weight: 700; color: var(--accent); }
+  .stat .lbl { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+
+  /* division of labor */
+  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+  .panel.agent { border-top: 3px solid var(--accent); }
+  .panel.analyst { border-top: 3px solid var(--amber); }
+  .panel h3 { margin-bottom: 12px; font-size: 16px; }
+  .panel ul { list-style: none; }
+  .panel li { padding: 7px 0 7px 26px; position: relative; font-size: 13.5px; color: var(--ink); border-bottom: 1px dashed var(--line); }
+  .panel li:last-child { border-bottom: none; }
+  .panel.agent li::before { content: "⚙"; position: absolute; left: 0; color: var(--accent); }
+  .panel.analyst li::before { content: "✎"; position: absolute; left: 0; color: var(--amber); }
+  .panel .tagline { font-size: 12px; color: var(--muted); margin-top: 12px; font-style: normal; }
+
+  /* pipeline */
+  .pipeline { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .stage {
+    display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: start;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px;
+  }
+  .stage .no {
+    font-size: 12px; font-weight: 700; color: var(--accent);
+    background: rgba(79,195,247,0.1); border-radius: 6px; padding: 6px 8px; text-align: center;
+  }
+  .stage .body b { font-size: 14px; display: block; }
+  .stage .body span { font-size: 13px; color: var(--muted); }
+  .checkpoint {
+    display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: start;
+    background: rgba(255,183,77,0.08); border: 1px solid rgba(255,183,77,0.45);
+    border-radius: 10px; padding: 14px 18px;
+  }
+  .checkpoint .no {
+    font-size: 12px; font-weight: 800; color: #1a1205;
+    background: var(--amber); border-radius: 6px; padding: 6px 8px; text-align: center;
+  }
+  .checkpoint .body b { font-size: 14px; display: block; color: var(--amber); }
+  .checkpoint .body span { font-size: 13px; color: var(--muted); }
+
+  /* defense layers */
+  .layers { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+  .layer {
+    display: grid; grid-template-columns: 200px 1fr 130px; gap: 14px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--green);
+    border-radius: 8px; padding: 12px 18px;
+  }
+  @media (max-width: 760px) { .layer { grid-template-columns: 1fr; } }
+  .layer b { font-size: 13.5px; }
+  .layer span { font-size: 12.5px; color: var(--muted); }
+  .layer .count { font-size: 12px; font-weight: 700; color: var(--green); text-align: right; }
+
+  /* charts */
+  .chartbox { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; margin-top: 18px; }
+  .chartbox h3 { margin-bottom: 4px; }
+  .chartbox .note { font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
+  .chart-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .chart-grid { grid-template-columns: 1fr; } }
+  canvas { max-width: 100%; }
+
+  /* principles */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card .n { font-size: 12px; font-weight: 800; color: var(--accent); letter-spacing: 1px; }
+  .card b { display: block; font-size: 14.5px; margin: 6px 0 6px; }
+  .card p { font-size: 13px; color: var(--muted); }
+
+  .footer {
+    margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line);
+    font-size: 11.5px; color: var(--muted); line-height: 1.7;
+  }
+  .footer b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ HERO ============ -->
+  <header>
+    <div class="section-tag">Agent-Assisted Fundamental Modeling</div>
+    <h1>Building 3-Statement Models with an AI Agent</h1>
+    <p class="sub">
+      How one analyst workflow uses an AI coding agent to build full 3-statement equity models —
+      income statement, balance sheet, cash flow, DCF, and scenarios — while keeping every
+      investment judgment in the analyst's hands. A practical blueprint for analysts who want
+      to set up something similar.
+    </p>
+    <div class="stats">
+      <div class="stat"><div class="num">15</div><div class="lbl">company models built</div></div>
+      <div class="stat"><div class="num">5</div><div class="lbl">sectors covered</div></div>
+      <div class="stat"><div class="num">40</div><div class="lbl">automated audit scripts</div></div>
+      <div class="stat"><div class="num">12</div><div class="lbl">gates in the validation pipeline</div></div>
+      <div class="stat"><div class="num">&ge;0.85</div><div class="lbl">trust score required before a model is usable</div></div>
+    </div>
+  </header>
+
+  <!-- ============ DIVISION OF LABOR ============ -->
+  <section>
+    <div class="section-tag">The Core Idea</div>
+    <h2>The agent does the mechanical work. The analyst keeps the judgment.</h2>
+    <p class="lede">
+      A 3-statement model is ~80% mechanical (mapping reported financials, wiring formulas,
+      reconciling statements) and ~20% judgment (what to forecast, and why). The design
+      principle: automate the 80% completely, and make the 20% impossible to skip.
+    </p>
+    <div class="duo">
+      <div class="panel agent">
+        <h3>⚙ What the agent does</h3>
+        <ul>
+          <li>Reads filings and maps every reported line item into the model — P&amp;L, balance sheet, cash flow</li>
+          <li>Reconciles historicals: balance sheet balances and cash flow ties at <b>every</b> historical period, not just the latest</li>
+          <li>Ties non-GAAP metrics to the company's published reconciliation tables</li>
+          <li>Pulls sell-side consensus and management guidance, and measures the company's historical beat/miss pattern</li>
+          <li>Drafts forecast curves anchored to consensus + that beat pattern</li>
+          <li>Builds the workbook: statements, KPI build tab, DCF, comps, Bull/Base/Bear scenarios</li>
+          <li>Runs 40 audit scripts against its own output and fixes what they catch</li>
+        </ul>
+        <p class="tagline">Hours of row-by-row work, compressed — and checked more thoroughly than a human would.</p>
+      </div>
+      <div class="panel analyst">
+        <h3>✎ What the analyst signs off (cannot be skipped)</h3>
+        <ul>
+          <li><b>Checkpoint 1:</b> sector classification and which KPIs drive the model (e.g., ARR &amp; net retention vs. units &amp; price/mix)</li>
+          <li><b>Checkpoint 2:</b> every forecast curve — revenue drivers, margins, working capital, capital allocation — plus the named drivers behind each Bull/Bear scenario</li>
+          <li>Any deliberate divergence from consensus, which requires specific, documented evidence</li>
+          <li>The final read: "would I put my name on this model in front of a PM?"</li>
+        </ul>
+        <p class="tagline">The forecast is the analyst's view. The agent enforces that it's internally consistent and calibrated — it never invents the thesis.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PIPELINE ============ -->
+  <section>
+    <div class="section-tag">The Pipeline</div>
+    <h2>Nine stages, two hard analyst checkpoints</h2>
+    <p class="lede">
+      Each stage produces a machine-checked PASS/FAIL artifact before the next stage can start.
+      A stage that fails its check blocks the pipeline — there is no "fix it later."
+    </p>
+    <div class="pipeline">
+      <div class="stage"><div class="no">STAGE 0</div><div class="body"><b>Materials intake</b><span>Collect filings, earnings releases, and investor materials. Optional deep-dive research memo and comparable-company set.</span></div></div>
+      <div class="stage"><div class="no">STAGE 1</div><div class="body"><b>Historical mapping &amp; reconciliation</b><span>Map every reported line into the model and verify the mapping by matching reported values — balance sheet and cash flow must tie at every historical period.</span></div></div>
+      <div class="stage"><div class="no">STAGE 2</div><div class="body"><b>KPI build-tab design</b><span>Design the operating build for this company's actual disclosed KPIs (sector-specific: cohorts &amp; retention for software, channel &amp; geography for consumer, etc.).</span></div></div>
+      <div class="checkpoint"><div class="no">CP 1 ✋</div><div class="body"><b>Analyst sign-off: sector + KPIs</b><span>The analyst confirms the sector classification and the KPI structure before any forecasting begins. Non-negotiable.</span></div></div>
+      <div class="stage"><div class="no">STAGE 3</div><div class="body"><b>Guidance &amp; track record</b><span>Extract current management guidance and backfill the last 4–5 prints to classify the company's guidance archetype (serial beat-raiser / in-line / conservative).</span></div></div>
+      <div class="stage"><div class="no">STAGE 4</div><div class="body"><b>Consensus collection</b><span>Pull sell-side consensus across all forecast periods — annual and quarterly. A coverage audit confirms nothing is missing before forecasting starts.</span></div></div>
+      <div class="stage"><div class="no">STAGE 5</div><div class="body"><b>Forecast curve drafting</b><span>Draft revenue, margin, working-capital and capital-allocation curves anchored to consensus + the measured beat pattern. Scenarios get named drivers, not arbitrary spreads.</span></div></div>
+      <div class="checkpoint"><div class="no">CP 2 ✋</div><div class="body"><b>Analyst sign-off: every forecast curve</b><span>The analyst reviews and approves each curve and each scenario driver. This is where the investment view enters the model.</span></div></div>
+      <div class="stage"><div class="no">STAGE 6</div><div class="body"><b>Workbook build</b><span>Generate the Excel model — statements, build tab, DCF, comps, scenarios — and immediately run the structural audit suite against it.</span></div></div>
+      <div class="stage"><div class="no">STAGE 7</div><div class="body"><b>Validation &amp; adversarial review</b><span>A 12-gate validation pipeline, then an independent AI critic tries to find what's wrong. Trust score &ge;0.85 required — otherwise fix and re-review.</span></div></div>
+    </div>
+  </section>
+
+  <!-- ============ DEFENSE IN DEPTH ============ -->
+  <section>
+    <div class="section-tag">The Trust Problem</div>
+    <h2>Why you can rely on a model an agent built: layered, mechanical verification</h2>
+    <p class="lede">
+      The hard lesson from building this system: an AI agent will sometimes produce output that
+      <i>looks</i> finished but isn't — and it will sound confident doing it. The fix is not asking the
+      agent to "be careful." It's surrounding the agent with mechanical gates that block progress
+      until checks objectively pass. Every layer below was added after a real defect slipped through the layers above it.
+    </p>
+    <div class="layers">
+      <div class="layer"><b>1 — Stage gates</b><span>Each pipeline stage emits a machine-readable PASS/FAIL file. A missing or failed stage blocks the build from advancing.</span><div class="count">9 stages</div></div>
+      <div class="layer"><b>2 — Audit scripts</b><span>Scripted checks of the finished workbook: statements reconcile, non-GAAP ties to published tables, forecasts sit inside the consensus + beat-pattern band, DCF methodology is valid for the growth profile.</span><div class="count">40 scripts</div></div>
+      <div class="layer"><b>3 — Validation pipeline</b><span>One command runs the full gate sequence and refuses to declare the model usable unless every gate passes — including the critique gate below.</span><div class="count">12 gates</div></div>
+      <div class="layer"><b>4 — Adversarial critique</b><span>A separate AI instance — given no hints about the expected verdict — reviews the model to find what's wrong, and assigns a trust score. Below 0.85, the model goes back for fixes.</span><div class="count">trust &ge; 0.85</div></div>
+      <div class="layer"><b>5 — Evidence requirement</b><span>The agent is mechanically blocked from writing "done" claims unless a fresh evidence file exists proving all checks actually ran and passed. Claims without evidence are rejected automatically.</span><div class="count">no proof, no claim</div></div>
+    </div>
+  </section>
+
+  <!-- ============ RESULTS ============ -->
+  <section>
+    <div class="section-tag">Results</div>
+    <h2>The fleet today</h2>
+
+    <div class="chartbox">
+      <h3>Trust scores across the model fleet</h3>
+      <p class="note">Latest independent-critique trust score per model. The dashed line is the 0.85 minimum — every model below it must be fixed and re-reviewed before use. 13 of 15 models shown (2 are mid-revalidation without a current score).</p>
+      <canvas id="trustChart" height="110"></canvas>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chartbox">
+        <h3>Review cycles per model: scores are earned, not negotiated</h3>
+        <p class="note">Number of adversarial critique rounds each model went through. Early builds took 6–8 rounds; recent builds pass in 1–2 because every defect found became a new permanent audit. The system compounds.</p>
+        <canvas id="iterChart" height="150"></canvas>
+      </div>
+      <div class="chartbox">
+        <h3>Sector mix</h3>
+        <p class="note">One generic engine, per-company configuration — no per-company code. Adding a new sector means adding one sector module; adding a company in an existing sector is configuration only.</p>
+        <canvas id="sectorChart" height="150"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOW TO BUILD YOUR OWN ============ -->
+  <section>
+    <div class="section-tag">Blueprint</div>
+    <h2>Seven principles for building your own</h2>
+    <p class="lede">
+      You don't need this exact system. You need these properties — each one exists because its
+      absence produced a real, costly defect.
+    </p>
+    <div class="cards">
+      <div class="card"><div class="n">01</div><b>Stage your pipeline with hard gates</b><p>Break the build into stages, each ending in a machine-checked PASS/FAIL. Never let the agent advance past a failed check "to fix later" — downstream errors cascade and a restart becomes cheaper than the repair.</p></div>
+      <div class="card"><div class="n">02</div><b>Put yourself at the judgment points</b><p>Two mandatory checkpoints: one before forecasting (sector + KPI structure) and one on the forecast curves themselves. Everything between them can be autonomous; these two cannot.</p></div>
+      <div class="card"><div class="n">03</div><b>Anchor the base case to consensus</b><p>Base case = consensus, refined for the company's measured beat/miss history. Any material divergence needs specific named evidence — and if you have that evidence, it belongs in your Bull or Bear case, not Base.</p></div>
+      <div class="card"><div class="n">04</div><b>Sweep everything, sample nothing</b><p>Check the balance sheet at <i>every</i> historical period, not the latest one. The single costliest failure mode found: a check passing at one period while 21 other periods were broken.</p></div>
+      <div class="card"><div class="n">05</div><b>Make verification mechanical, not behavioral</b><p>Don't ask the agent to be careful — encode each check as a script that blocks. Every recurring miss becomes a new permanent audit. That's why review cycles fell from 8 rounds to 1.</p></div>
+      <div class="card"><div class="n">06</div><b>Use a second AI as an adversarial critic</b><p>A separate AI instance, told only to find what's wrong — never the expected verdict, never the prior score. Score below threshold = fix and re-review. Builders are systematically blind to their own work; this applies to AI too.</p></div>
+      <div class="card"><div class="n">07</div><b>No evidence, no claim</b><p>"Done" must be a checkable fact, not an assertion. Require a fresh artifact proving the checks ran and passed before the agent may claim completion. An agent that <i>sounds</i> finished and one that <i>is</i> finished are indistinguishable without this.</p></div>
+    </div>
+  </section>
+
+  <!-- ============ METHODOLOGY FOOTER ============ -->
+  <div class="footer">
+    <b>Methodology &amp; data notes.</b>
+    <b>Data source &amp; sample:</b> all figures are actual counts from one live model-building workflow as of 2026-06-07 — 15 single-company 3-statement models (workbook + configuration per company), 40 audit scripts, and a 12-gate validation pipeline (with sub-gates, 17 checks).
+    <b>Trust score:</b> assigned by an independent AI critique instance reviewing the finished model against its audit outputs, methodology brief, and consensus calibration; 0.85 is the minimum for a model to be considered usable. Scores shown are each model's latest critique result; 2 of 15 models are mid-revalidation and shown without a score.
+    <b>Review cycles:</b> count of critique-report files per company; includes early system-development iterations, so older builds overstate what a mature setup requires.
+    <b>Key metrics explained:</b> "ties at every period" means balance sheet balances and cash flow reconciles to reported figures at each historical quarter within a size-scaled tolerance; "consensus + beat pattern band" means forecasts are compared against sell-side consensus adjusted for the company's measured guidance beat/miss history over the last 4–5 prints.
+    <b>Caveats:</b> this reflects one team's workflow built iteratively over ~6 weeks; audit thresholds are calibrated to large-cap reporting conventions and would need re-tuning for small-caps or non-standard reporters. A passing model is a starting point for analyst judgment, not a recommendation. Consensus and guidance data come from commercial aggregators and company disclosures; figures shown are illustrative of process, not investment advice.
+  </div>
+</div>
+
+<script>
+const C = {
+  accent: '#4fc3f7', green: '#66bb6a', amber: '#ffb74d', red: '#ef5350',
+  muted: '#93a1b0', grid: 'rgba(147,161,176,0.12)'
+};
+Chart.defaults.color = C.muted;
+Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+Chart.defaults.font.size = 11.5;
+
+// ---- Trust scores (latest critique per model, 2026-06-07) ----
+const trust = [
+  ['MZTI', 0.95], ['WWW', 0.95], ['NVDA', 0.93], ['GTLB', 0.91],
+  ['HUBS', 0.90], ['PUIG', 0.90], ['SNOW', 0.89], ['SPOT', 0.88],
+  ['EBAY', 0.87], ['ETSY', 0.87], ['KTB', 0.87], ['MNDY', 0.87], ['ONON', 0.85]
+];
+new Chart(document.getElementById('trustChart'), {
+  type: 'bar',
+  data: {
+    labels: trust.map(t => t[0]),
+    datasets: [
+      {
+        type: 'bar', label: 'Trust score', data: trust.map(t => t[1]),
+        backgroundColor: trust.map(t => t[1] >= 0.90 ? 'rgba(102,187,106,0.75)' : 'rgba(79,195,247,0.65)'),
+        borderRadius: 4, order: 2
+      },
+      {
+        type: 'line', label: 'Minimum required (0.85)',
+        data: trust.map(() => 0.85),
+        borderColor: C.amber, borderDash: [6,4], borderWidth: 1.5,
+        pointRadius: 0, order: 1
+      }
+    ]
+  },
+  options: {
+    plugins: { legend: { labels: { boxWidth: 12 } } },
+    scales: {
+      y: { min: 0.75, max: 1.0, grid: { color: C.grid }, ticks: { stepSize: 0.05 } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// ---- Critique iterations per model (ordered by first-build date, oldest -> newest) ----
+const iters = [
+  ['MNDY', 8], ['ONON', 6], ['KTB', 4], ['ETSY', 6], ['PUIG', 4], ['HUBS', 5],
+  ['SPOT', 7], ['WWW', 6], ['BIRK', 6], ['NVDA', 8], ['SNOW', 1],
+  ['GTLB', 7], ['EBAY', 5], ['RBLX', 2], ['MZTI', 1]
+];
+new Chart(document.getElementById('iterChart'), {
+  type: 'bar',
+  data: {
+    labels: iters.map(t => t[0]),
+    datasets: [{
+      label: 'Critique rounds',
+      data: iters.map(t => t[1]),
+      backgroundColor: 'rgba(255,183,77,0.6)',
+      borderRadius: 4
+    }]
+  },
+  options: {
+    plugins: {
+      legend: { display: false },
+      title: { display: true, text: 'Models ordered left → right by build date', font: { size: 11 }, color: C.muted }
+    },
+    scales: {
+      y: { beginAtZero: true, grid: { color: C.grid }, ticks: { stepSize: 2 } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// ---- Sector mix ----
+new Chart(document.getElementById('sectorChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Consumer brand (6)', 'Software / SaaS (5)', 'E-commerce (2)', 'Semiconductors (1)', 'Subscription internet (1)'],
+    datasets: [{
+      data: [6, 5, 2, 1, 1],
+      backgroundColor: ['rgba(255,183,77,0.7)', 'rgba(79,195,247,0.7)', 'rgba(102,187,106,0.7)', 'rgba(239,83,80,0.7)', 'rgba(171,71,188,0.7)'],
+      borderColor: '#1a2129', borderWidth: 2
+    }]
+  },
+  options: {
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 10 } } },
+    cutout: '55%'
+  }
+});
+</script>
+</body>
+</html>

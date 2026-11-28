@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3-Statement Builder — Forecast Logic</title>
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    line-height: 1.55;
+    max-width: 1100px;
+    margin: 32px auto;
+    padding: 0 28px;
+    color: #1a1a1a;
+    background: #fafafa;
+  }
+  h1 { font-size: 28px; border-bottom: 3px solid #1f6feb; padding-bottom: 8px; }
+  h2 { font-size: 21px; color: #1f6feb; margin-top: 36px; border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }
+  h3 { font-size: 16px; color: #24292e; margin-top: 22px; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 14px 0;
+    font-size: 14px;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  th { background: #1f6feb; color: white; text-align: left; padding: 10px 12px; font-weight: 600; }
+  td { padding: 10px 12px; border-top: 1px solid #e1e4e8; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fa; }
+  code {
+    background: #f0f3f6;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace;
+    font-size: 13px;
+    color: #d73a49;
+  }
+  pre {
+    background: #2b2d30;
+    color: #e6e6e6;
+    padding: 14px 18px;
+    border-radius: 6px;
+    overflow-x: auto;
+    font-family: 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  .layer {
+    background: white;
+    border-left: 4px solid #1f6feb;
+    padding: 14px 18px;
+    margin: 14px 0;
+    border-radius: 0 6px 6px 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .layer strong { color: #1f6feb; }
+  .key { background: #fff8c5; padding: 12px 16px; border-left: 4px solid #d4a017; border-radius: 0 6px 6px 0; margin: 14px 0; }
+  .bug { background: #ffeef0; padding: 12px 16px; border-left: 4px solid #d73a49; border-radius: 0 6px 6px 0; margin: 14px 0; }
+  .footer {
+    margin-top: 48px;
+    padding: 16px;
+    background: white;
+    border: 1px solid #d0d7de;
+    border-radius: 6px;
+    color: #57606a;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .footer strong { color: #1a1a1a; }
+  ul { padding-left: 22px; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+
+<h1>3-Statement Builder — Forecasting Logic</h1>
+<p style="color: #57606a; font-style: italic;">Source: <code>Builders/3-statement/build_3statement_model.py</code> + <code>sector_kpis/*.py</code> + <code>skills/3statement_orchestrator_agent.md</code> — as of 2026-05-21</p>
+
+<div class="key" style="background: #ddf4ff; border-left-color: #1f6feb;">
+  <strong>IMPORTANT — Two distinct layers:</strong>
+  <ol style="margin-top: 6px; margin-bottom: 0;">
+    <li><strong>Analytical methodology</strong> (guide-vs-actual track record, transcript reading, archetype calibration, segment build) — lives in <strong>workflow docs + per-ticker methodology.md</strong>, not in code. It's a human/agent decision process whose OUTPUTS get encoded into the config file.</li>
+    <li><strong>Mechanical wiring</strong> (Build → Model → annual aggregation) — lives in <strong>Python code</strong>. Pure formula generation.</li>
+  </ol>
+  <p style="margin-top: 8px; margin-bottom: 0;">Sections 1-9 below describe the <em>mechanical</em> layer. <strong>Section 0 (below) describes the <em>analytical</em> layer.</strong></p>
+</div>
+
+<h2>0. Analytical methodology layer (the actual forecasting reasoning)</h2>
+
+<h3>0.1 Where the methodology lives</h3>
+<table>
+  <thead><tr><th>Asset</th><th>Path</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>Orchestrator workflow</strong></td>
+      <td><code>skills/3statement_orchestrator_agent.md</code></td>
+      <td>Stage 0–7 step-by-step recipe. Stage 3 is guide+transcript pull; Stage 5 is forecast construction (5-step Fundamental Forecast Methodology).</td>
+    </tr>
+    <tr>
+      <td><strong>VA consensus skill</strong></td>
+      <td><code>skills/VA_Consensus_Gathering_skill.md</code></td>
+      <td>Playwright workflow to pull broker consensus from Visible Alpha.</td>
+    </tr>
+    <tr>
+      <td><strong>Critique prompt</strong></td>
+      <td><code>templates/critique_prompt.md</code></td>
+      <td>The trust-score rubric used by independent audit agents.</td>
+    </tr>
+    <tr>
+      <td><strong>Methodology template</strong></td>
+      <td><code>templates/methodology_template.md</code></td>
+      <td>Per-ticker methodology.md structure (archetype, track record, WARN grading, scenarios).</td>
+    </tr>
+    <tr>
+      <td><strong>Per-ticker methodology</strong></td>
+      <td><code>Finance/{TICKER}/Models/{TICKER}_methodology.md</code></td>
+      <td>The actual analytical reasoning for each ticker — guide-vs-actual table, archetype call, Base case rationale, WARN grading with EVIDENCE rows.</td>
+    </tr>
+    <tr>
+      <td><strong>Memory feedback files</strong></td>
+      <td><code>~/.claude/.../memory/feedback_*.md</code></td>
+      <td>Durable rules learned over time — e.g., <code>feedback_track_record_before_tune.md</code>, <code>feedback_shareholder_letter_first.md</code>, <code>feedback_base_case_consensus_anchor.md</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>0.2 Stage 3 — Track record + guidance + transcript (manual)</h3>
+<p>From <code>3statement_orchestrator_agent.md</code> Stage 3:</p>
+<ol>
+  <li><strong>Pull mgmt guide-vs-actual track record FIRST</strong> (last 4-5 prints): table of (initial guide vs each raise vs final actual). Classify pattern: habitual beat/raise / conservative / aggressive / in-line.</li>
+  <li><strong>WebFetch press release</strong> — headline guide ranges (revenue, Adj op income, EBITDA mgn, EPS, FCF, capex).</li>
+  <li><strong>WebFetch shareholder letter PDF</strong> (MANDATORY for tech/digital tickers: ETSY/NFLX/RBLX/MTCH/SHOP/AMZN/GOOGL/META/ABNB/etc.) — letter has next-quarter explicit guidance that press release omits.</li>
+  <li><strong>WebFetch earnings call transcript</strong> — Q&amp;A nuance: marketing %, D&amp;A trajectory, capex %, tax rate, channel/geo color, capital allocation, WC normalization.</li>
+  <li><strong>Pull Investor Day decks</strong> for medium-term FY+2 to FY+5 framework.</li>
+  <li><strong>FX reporters</strong>: extract spot-implied reported-currency floors (ONON: "≥23% CC = ≥CHF 3.51B at spot").</li>
+  <li>Populate <code>GuidanceData.values</code> dict in config (mgmt-stated guide ranges).</li>
+  <li>Populate <code>guidance.archetype</code> field: <code>conservative_reiterater</code> / <code>modest_beat_raiser</code> / <code>serial_beat_raiser</code> / <code>in_line</code> / <code>aggressive</code>.</li>
+</ol>
+
+<h3>0.3 Stage 5 — 5-step Fundamental Forecast Methodology</h3>
+
+<div class="layer">
+  <strong>Step 1 — Guidance ladder (3 horizons):</strong>
+  <ul style="margin: 4px 0;">
+    <li><strong>Near</strong> (current Q + next 1-2): most recent press release + earnings call. Exact FY guide.</li>
+    <li><strong>Medium</strong> (FY+2 to FY+3): prior Investor Day targets, reiterations on the call.</li>
+    <li><strong>Long</strong> (FY+5+): stated long-term algorithm / sector steady-state.</li>
+  </ul>
+</div>
+
+<div class="layer">
+  <strong>Step 2 — Driver decomposition (each line has a NAMED driver, not "assumption"):</strong>
+  <ul style="margin: 4px 0;">
+    <li><strong>Revenue:</strong> channel growth + geography growth + FX drag (cite CC vs reported gap).</li>
+    <li><strong>GM%:</strong> sourcing mix + DTC mix uplift + FX + tariffs + freight (each as bps delta).</li>
+    <li><strong>Marketing %, SG&amp;A %:</strong> operating leverage trajectory or hist scaling pattern.</li>
+    <li><strong>Tax:</strong> jurisdictional statutory + mix shift.</li>
+    <li><strong>BS days (AR/Inv/AP/Accrued):</strong> inside hist 5-yr range bounds.</li>
+    <li><strong>Capex %:</strong> investment cycle (store buildout, capacity, tech).</li>
+  </ul>
+</div>
+
+<div class="layer">
+  <strong>Step 3 — Bull / Base / Bear anchored in REAL drivers:</strong>
+  <ul style="margin: 4px 0;">
+    <li><strong>Base</strong> = mgmt guide ladder, period-by-period (adjusted per archetype: <em>conservative_reiterater</em> Base = at guide; <em>serial_beat_raiser</em> Base = guide + half-the-avg-beat).</li>
+    <li><strong>Bull / Bear</strong> = 2-3 NAMED DRIVER swings (e.g., "DTC mix accelerates 40%→55% AND competitor misexecutes" — NOT "+3% revenue growth").</li>
+  </ul>
+</div>
+
+<div class="layer">
+  <strong>Step 4 — Sanity-check loop (all must pass):</strong>
+  <ul style="margin: 4px 0;">
+    <li>Forecast Y/Y vs (consensus, guidance, hist trajectory) — flag if >20% gap.</li>
+    <li>GM% / EBITDA% inside ±200bps of guidance band.</li>
+    <li>AR / Inv / AP days inside hist 5-yr range.</li>
+    <li>PP&amp;E roll ≈ capex − D&amp;A (no implied write-offs unless announced).</li>
+  </ul>
+</div>
+
+<div class="layer">
+  <strong>Step 5 — Document in methodology.md:</strong> guide ladder, drivers per line, scenario rationale, sanity-check log, WARN grading with EVIDENCE rows.
+</div>
+
+<h3>0.4 Archetype-aware Base case calibration</h3>
+<p>Per <code>feedback_track_record_before_tune.md</code> and <code>feedback_base_case_consensus_anchor.md</code>:</p>
+<table>
+  <thead><tr><th>Archetype</th><th>Base case position</th><th>Example tickers</th></tr></thead>
+  <tbody>
+    <tr><td><strong>serial_beat_raiser</strong></td><td>Base = guide + half-the-avg-beat (above cons)</td><td>ONON (+230-280bps on FY25 raises), MNDY</td></tr>
+    <tr><td><strong>modest_beat_raiser</strong></td><td>Base = guide + small premium (+25-50bps)</td><td>HUBS, WWW (mixed)</td></tr>
+    <tr><td><strong>conservative_reiterater</strong></td><td>Base = at guide (with explicit sandbag premium)</td><td>KTB (Project Jeanius savings excluded from initial), PUIG</td></tr>
+    <tr><td><strong>in_line</strong></td><td>Base = at cons / guide mid; ±5% tolerance</td><td>WWW (rev side)</td></tr>
+    <tr><td><strong>aggressive</strong></td><td>Base = below initial guide</td><td>(rare — typically reset / pre-announce)</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Critical rule from <code>feedback_track_record_before_tune.md</code>:</strong> track record MUST cover BOTH revenue AND margin beats — they can diverge. ETSY: 9-of-9 EBITDA mgn beats but mixed GMS. ONON: serial on both. Base must respect per-dimension archetype.</p>
+
+<h3>0.5 Segment-level profitability — analyst-driven, then config-encoded</h3>
+<p>For multi-segment tickers (KTB Wrangler/Lee/Helly; WWW Active/Work; PUIG Fragrance/Make-up/Skincare):</p>
+
+<div class="layer">
+  <strong>Analyst decides</strong> (in methodology.md):
+  <ul style="margin: 4px 0;">
+    <li>Segment-level Y/Y growth (top-down rev decomposition or bottom-up units × price)</li>
+    <li>Segment EBITDA margin trajectory (mature vs scaling; mix shift)</li>
+    <li>Mode: <code>top_down</code> (consolidated margin) vs <code>segment_up</code> (segment EBITDA + corporate plug)</li>
+  </ul>
+</div>
+
+<div class="layer">
+  <strong>Config encodes</strong> (in <code>ticker_config.py</code>):
+  <pre style="margin: 6px 0;"><code>BrandSegment(
+    name='Helly Hansen',
+    canalyst_row=17,
+    forecast_yy_curve={'Q1 FY26': 1.85, 'Q2 FY26': 3.26, ...},
+    ebitda_margin_canalyst_row=55,
+    ebitda_margin_forecast_curve={'Q1 FY26': 0.135, 'Q4 FY31': 0.18, ...},
+    notes='HH integration ramp; LT 18% margin post-Asia DTC mix shift'
+)</code></pre>
+</div>
+
+<div class="layer">
+  <strong>Builder wires</strong> (in <code>sector_kpis/consumer_brand.py</code>):
+  <ul style="margin: 4px 0;">
+    <li>Segment revenue forecast: <code>=prev4_cl × (1 + Y/Y_growth)</code></li>
+    <li>Segment EBITDA forecast: <code>=segment_rev × ebitda_margin_curve</code></li>
+    <li>In <strong>segment_up mode</strong>: Model r70 Adj EBITDA = Σ segment EBITDA + corporate overhead (and SG&amp;A is back-solved as a plug). Audit #13 enforces this ties consolidated within ±2%.</li>
+  </ul>
+</div>
+
+<h3>0.6 What's NOT in code — must be done by analyst/agent</h3>
+<table>
+  <thead><tr><th>Step</th><th>Why it's manual</th><th>Output captured where</th></tr></thead>
+  <tbody>
+    <tr><td>Read 10-Q / 10-K filings</td><td>Free-form prose; requires domain judgment</td><td>methodology.md "Open items" + config rationale_notes</td></tr>
+    <tr><td>Pull earnings transcript via WebFetch</td><td>Q&amp;A nuance is in prose, not tables</td><td>config <code>GuidanceData.values</code> + methodology.md</td></tr>
+    <tr><td>Classify archetype (beat/raise pattern)</td><td>Pattern recognition over 4-5 quarter table</td><td>config <code>guidance.archetype</code> field</td></tr>
+    <tr><td>Pick Bull/Bear driver swings</td><td>Requires industry knowledge + scenario imagination</td><td>config <code>Scenarios.bull/bear</code> + methodology.md</td></tr>
+    <tr><td>Calibrate segment EBITDA margins</td><td>Requires segment color from transcript + competitor benchmarks</td><td>config <code>BrandSegment.ebitda_margin_forecast_curve</code></td></tr>
+    <tr><td>Grade WARN dispositions (cosmetic vs disqualifying)</td><td>Requires understanding $-magnitude vs revenue + cons-collection patterns</td><td>methodology.md WARN-grading section</td></tr>
+  </tbody>
+</table>
+
+<h3>0.7 Audit scripts that ENFORCE the methodology (the algorithmic check layer)</h3>
+<table>
+  <thead><tr><th>Script</th><th>What it checks</th></tr></thead>
+  <tbody>
+    <tr><td><code>audit_va_consensus_delta.py</code></td><td>Forecast vs cons by line/period; archetype-aware band</td></tr>
+    <tr><td><code>audit_fundamental_coherence.py</code></td><td>6 patterns: D&amp;A divergence, GM/SG&amp;A decomp, op-leverage direction, EPS decomp, CFS rollup, etc.</td></tr>
+    <tr><td><code>audit_archetype_compliance.py</code></td><td>Methodology MUST cite archetype + WARN-grade every flag + EVIDENCE row per material item</td></tr>
+    <tr><td><code>audit_segment_tie.py</code></td><td>Σ segment EBITDA + corporate = consolidated r70 within ±2%</td></tr>
+    <tr><td><code>audit_build_cons_sync.py</code></td><td>Config consensus values match Model tab green rows (no manual override drift)</td></tr>
+    <tr><td><code>assumption_sanity_check_generic.py</code></td><td>Forecast curves vs hist 5-yr range; flags OUT-OF-RANGE</td></tr>
+    <tr><td><code>validate_ticker.py</code></td><td>Orchestrator: 8 gates incl. rebuild-verified, methodology-fresh, forecast BS clean, Summary tab healthy</td></tr>
+  </tbody>
+</table>
+
+<div class="key">
+  <strong>The flow end-to-end:</strong>
+  <ol style="margin-top: 6px; margin-bottom: 0;">
+    <li>Analyst reads filings + transcript + Investor Day → builds guide-vs-actual track record table</li>
+    <li>Analyst classifies archetype → picks Base case position rule</li>
+    <li>Analyst decomposes drivers (rev by segment, GM by mix, OPEX leverage, etc.)</li>
+    <li>Analyst pulls VA cons → compares forecast vs cons for sanity</li>
+    <li>Analyst writes Bull/Bear scenarios with named driver swings</li>
+    <li>Analyst encodes outputs in <code>config_examples/{ticker}_config.py</code> (cost curves, segment margins, buyback, tax)</li>
+    <li>Builder code reads config → writes Build tab + Model tab forecast formulas (Sections 1-9 below)</li>
+    <li>Audit scripts verify the build matches the analytical intent + cons</li>
+    <li>Analyst writes methodology.md documenting EVERY decision with EVIDENCE rows</li>
+    <li>Independent critique agent re-grades against the rubric</li>
+  </ol>
+</div>
+
+<hr style="margin: 40px 0 20px; border: 0; border-top: 2px solid #d0d7de;">
+
+<h2>1. Mechanical wiring — Architecture (3 layers)</h2>
+
+<div class="layer">
+  <strong>Build tab</strong> — analyst inputs (growth curves, cost %, BS days, capex). Config-driven from <code>config_examples/{ticker}_config.py</code>.
+</div>
+<div class="layer">
+  <strong>Model tab forecast quarterly cells</strong> — formulas reading from Build tab (e.g. <code>=Build!{cl}41</code>).
+</div>
+<div class="layer">
+  <strong>Model tab FY annual cells</strong> — aggregations of the 4 quarterly cells (SUM / Last / Average — depends on row type).
+</div>
+
+<h3>Prior-year offset (PYO) — quarterly vs semi-annual</h3>
+<table>
+  <thead><tr><th>Reporting frequency</th><th>PYO</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>quarterly</td><td>4</td><td>4 cols back = same quarter prior year</td></tr>
+    <tr><td>semi_annual</td><td>2</td><td>2 cols back = same half-year prior year</td></tr>
+    <tr><td>annual</td><td>1</td><td>1 col back = prior year</td></tr>
+  </tbody>
+</table>
+
+<h2>2. Revenue (r232) — driven differently per sector</h2>
+<table>
+  <thead>
+    <tr><th>Sector</th><th>Forecast formula</th><th>Driver</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Consumer brand<br><em>(WWW, KTB, ONON, PUIG)</em></td>
+      <td><code>=Build!{cl}{rev_total_row}</code></td>
+      <td>Brand-by-brand or channel-by-channel build. Each segment: <code>=prev4_cl × (1 + Y/Y_growth)</code></td>
+    </tr>
+    <tr>
+      <td>SaaS<br><em>(MNDY)</em></td>
+      <td><code>=Build!{cl}41</code></td>
+      <td>Cohort revenue: NEW_ARR × cohort retention × days/period</td>
+    </tr>
+    <tr>
+      <td>E-commerce<br><em>(ETSY)</em></td>
+      <td><code>=Build!{cl}{...}</code></td>
+      <td>Buyers × engagement × take rate stack</td>
+    </tr>
+    <tr>
+      <td>Subscription internet<br><em>(SPOT)</em></td>
+      <td><code>=Build!{cl}38</code></td>
+      <td>Premium subs × ARPU × 3 + Ad MAU × Ad ARPU</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="key">
+  <strong>Key pattern:</strong> Y/Y growth is applied to the <strong>same-quarter prior year cell</strong> (<code>=prev4_cl × (1 + input_yy)</code>), NOT sequential Q/Q growth. This preserves seasonality automatically — Q1 model values inherit Q1 seasonal patterns from Q1 hist.
+</div>
+
+<h2>3. Cost lines (r233 COGS, r235 S&amp;M, r237 R&amp;D, r238 G&amp;A)</h2>
+
+<p><strong>Universal pattern:</strong></p>
+<pre><code>=r232 × Build!{cl}{cost_pct_row}     # revenue × cost % from config curve</code></pre>
+
+<p>Config curve <code>cogs_pct_of_rev = _curve(0.535, 0.520)</code> produces a linearly-interpolated path from start (53.5%) to LT (52.0%) over the forecast horizon.</p>
+
+<p><strong>Bundling rule:</strong> if a cost line is bundled (WWW S&amp;M=0 because S&amp;M is in G&amp;A), the wire function writes <code>0</code> instead of holding-flat the hist value — avoids double-counting. <code>BUNDLED_DEFAULT_ZERO = {'sm_pct', 'marketing_pct', 'rd_pct'}</code>.</p>
+
+<h2>4. Below-the-line (r243–r247)</h2>
+<table>
+  <thead><tr><th>Row</th><th>Forecast formula</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>r243 Interest expense</td><td><code>={pl}243</code> (default hold prior)</td><td>Ticker config can wire to floating-rate × debt schedule</td></tr>
+    <tr><td>r244 Other income</td><td><code>=(prior_cash + prior_ST_inv) × yield / 4</code> if <code>cash_yield_pct&gt;0</code>; else hold-flat</td><td>BoP balances to avoid circularity (r244→r249→r336→r259)</td></tr>
+    <tr><td>r247 Tax</td><td><code>=MAX(0, r246_EBT × Build!{cl}{tax_rate_row})</code></td><td>Config-driven ETR curve; floored at 0 to avoid negative tax</td></tr>
+    <tr><td>r254 Post-tax adj</td><td><code>0</code> (zeroed)</td><td>Don't extrapolate one-time items like Lee divest, Depop loss</td></tr>
+  </tbody>
+</table>
+
+<h2>5. Shares (r252 basic, r253 diluted)</h2>
+<pre><code>shares = prior_period_shares − buyback_retirement + SBC_dilution</code></pre>
+<ul>
+  <li><strong>Buyback retirement:</strong> <code>$M_per_qtr / Model!A2 share_price</code></li>
+  <li><strong>SBC dilution:</strong> formula uses Build SBC% × revenue / share price</li>
+  <li>EPS = NI ÷ shares (computed cell, no separate forecast curve)</li>
+</ul>
+
+<h2>6. Annual aggregation (FY cols BG–BR)</h2>
+<p>Three aggregation rules applied based on row type:</p>
+<table>
+  <thead>
+    <tr><th>Row type</th><th>Aggregation</th><th>Example rows</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>FLOW_ROWS_ANNUAL</strong></td>
+      <td><code>=SUM(Q1:Q4)</code></td>
+      <td>Revenue, COGS, S&amp;M, R&amp;D, G&amp;A, Interest, Tax, NI, all CFS lines (CFO/CFI/CFF), SBC, Capex</td>
+    </tr>
+    <tr>
+      <td><strong>STOCK_END_ROWS_ANNUAL</strong></td>
+      <td><code>=Q4_value</code></td>
+      <td>Cash, AR, Inventory, AP, all BS positions, End Cash</td>
+    </tr>
+    <tr>
+      <td><strong>STOCK_BEG_ROWS_ANNUAL</strong></td>
+      <td><code>=Q1_value</code></td>
+      <td>Beg Cash (only)</td>
+    </tr>
+    <tr>
+      <td><strong>AVG_ROWS_ANNUAL</strong></td>
+      <td><code>=AVERAGE(Q1:Q4)</code></td>
+      <td>Basic shares, Diluted shares (weighted-avg counts)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Derived rows (margins, ratios) cascade automatically via FY_subtotal ÷ FY_revenue formulas.</p>
+
+<h2>7. Balance sheet forecast (r259–r293)</h2>
+<table>
+  <thead><tr><th>Pattern</th><th>Rows</th><th>Formula</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Working-capital days-based</td>
+      <td>AR, AP, Inv, Accrued, Def Rev</td>
+      <td><code>=Build!{cl}{ar_days_row} / 91 × r232</code></td>
+    </tr>
+    <tr>
+      <td>Prepaid (consumer)</td>
+      <td>r264</td>
+      <td><code>=Build!{cl}{prepaid_pct} × r232</code> (% of qtrly rev)</td>
+    </tr>
+    <tr>
+      <td>Prepaid (subscription_internet)</td>
+      <td>r264</td>
+      <td><code>=r232 × 4 × pct</code> (% of LTM rev — different convention!)</td>
+    </tr>
+    <tr>
+      <td>PP&amp;E roll-forward</td>
+      <td>r267</td>
+      <td><code>=prior_PPE + capex − D&amp;A</code></td>
+    </tr>
+    <tr>
+      <td>Cash on BS</td>
+      <td>r259</td>
+      <td><code>=r336 End Cash</code> (from CFS chain)</td>
+    </tr>
+    <tr>
+      <td>APIC (paid-in capital)</td>
+      <td>r287</td>
+      <td><code>={pl}287 + SBC</code></td>
+    </tr>
+    <tr>
+      <td>Retained earnings</td>
+      <td>r288</td>
+      <td><code>={pl}288 + NI</code></td>
+    </tr>
+    <tr>
+      <td>Treasury shares</td>
+      <td>r289</td>
+      <td><code>={pl}289 + r329 buyback</code> (negative, so treasury goes more negative)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>8. Cash flow forecast (r297–r336)</h2>
+<table>
+  <thead><tr><th>Row</th><th>Forecast formula</th></tr></thead>
+  <tbody>
+    <tr><td>r297 NI in CF</td><td><code>=r249</code> (link to IS Net Income)</td></tr>
+    <tr><td>r298 D&amp;A</td><td><code>=Build!{cl}{da_pct} × r232</code></td></tr>
+    <tr><td>r300 SBC</td><td><code>=Build!{cl}{sbc_pct} × r232</code></td></tr>
+    <tr><td>r305–r309 WC deltas</td><td><code>=(curr_BS − prior_BS)</code> with sign convention (AR up = cash down)</td></tr>
+    <tr><td>r311 Capex</td><td><code>=-Build!{cl}{capex_pct} × r232</code> (negative for outflow)</td></tr>
+    <tr><td>r329 Buyback</td><td><code>=-Build!{cl}{buyback_row}</code> (CFF outflow)</td></tr>
+    <tr><td>r335 Beg Cash</td><td><code>={pl}336</code> (prior period End Cash)</td></tr>
+    <tr><td>r336 End Cash</td><td><code>=r335 + r334</code> (Net Change in Cash)</td></tr>
+  </tbody>
+</table>
+
+<h2>9. Key design decisions</h2>
+<ul>
+  <li><strong>Y/Y growth on same-quarter-prior-year</strong>, not sequential Q/Q — preserves seasonality automatically</li>
+  <li><strong>Cost % curves linearly interpolated</strong> from start to LT (no fancy S-curves)</li>
+  <li><strong>Annual cols are pure aggregations</strong> — no separate annual forecasts. Single source of truth.</li>
+  <li><strong>CFS roll-forward determines Cash</strong>, then Cash flows back to BS via r259 = r336</li>
+  <li><strong>Adj NI uses <code>r123 = r91 ± r121</code></strong> controlled by <code>adj_ni_basis</code> config flag (added 2026-05-21):
+    <ul>
+      <li><code>'ebit_base'</code> for consumer/industrial (mgmt-guide convention)</li>
+      <li><code>'ebitda_base'</code> default for SaaS (broker EBITDA-base convention)</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>10. Bugs surfaced during today's audit</h2>
+<div class="bug">
+  <strong>WC scale-mismatch in <code>prepaid_pct_of_rev</code></strong> — interpretation differs by sector. Subscription_internet treats it as % of LTM rev (× 4), consumer treats as % of quarterly rev. Same field, different math. Fixed by adding sector-aware <code>_first_curve_val()</code> helper.
+</div>
+<div class="bug">
+  <strong>Treasury r289 not in HANDLED set (subscription_internet)</strong> — hold-flat loop ran AFTER explicit <code>=prior+r329</code> write and OVERWROTE it. Fixed by adding 289 to HANDLED set.
+</div>
+<div class="bug">
+  <strong>Summary r54 P/E formula referenced r133 (NI incl SBC) instead of r125 (NI ex SBC)</strong> — for HUBS-like tickers with GAAP losses in hist (FY21-23), this produced negative P/E. Fixed via Step 5f post-build patch (template-wide).
+</div>
+<div class="bug">
+  <strong>DCF + Scenarios hardcoded <code>=Model!AE253</code></strong> — semi-annual reporters (PUIG, BIRK) only fill cols 17–28; col 31 (AE) is empty → #DIV/0! cascade across DCF tab. Fixed by replacing AE refs with dynamic <code>_last_hist_cl</code>.
+</div>
+
+<div class="footer">
+  <strong>Source files:</strong>
+  <ul style="margin-top: 4px;">
+    <li><code>C:\Users\SidSingh\alt-data\Builders\3-statement\build_3statement_model.py</code> (main builder, ~3300 lines)</li>
+    <li><code>C:\Users\SidSingh\alt-data\Builders\3-statement\sector_kpis\consumer_brand.py</code></li>
+    <li><code>C:\Users\SidSingh\alt-data\Builders\3-statement\sector_kpis\saas.py</code></li>
+    <li><code>C:\Users\SidSingh\alt-data\Builders\3-statement\sector_kpis\subscription_internet.py</code></li>
+    <li><code>C:\Users\SidSingh\alt-data\Builders\3-statement\sector_kpis\ecommerce.py</code></li>
+  </ul>
+  <strong>Snapshot date:</strong> 2026-05-21 evening, after Round 6 sequential validation (7 of 8 tickers VALIDATED ≥0.80, PUIG CONDITIONAL 0.62).<br>
+  <strong>Caveats:</strong> This describes the GENERIC forecast pattern. Ticker-specific overrides via ticker-config <code>BuildAssumptions</code> may modify behavior. Always cross-reference live workbook formulas via openpyxl when in doubt.
+</div>
+
+</body>
+</html>

@@ -1,0 +1,6 @@
+cryptography
+PyJWT
+requests
+pandas
+numpy
+matplotlib

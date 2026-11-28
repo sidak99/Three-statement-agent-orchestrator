@@ -1,0 +1,19 @@
+{
+  "name": "semi-supply-chain-local",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --outfile=static/bundle.js --loader:.jsx=jsx --jsx=automatic",
+    "watch": "esbuild src/main.jsx --bundle --outfile=static/bundle.js --loader:.jsx=jsx --jsx=automatic --watch",
+    "build:wetlab": "esbuild src/wetlab.jsx --bundle --minify --loader:.jsx=jsx --jsx=automatic --outfile=static/wetlab/bundle.js",
+    "build:glp1": "esbuild src/glp1.jsx --bundle --minify --loader:.jsx=jsx --jsx=automatic --outfile=static/glp1/bundle.js"
+  },
+  "dependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "lucide-react": "^0.400.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.20.0"
+  }
+}
