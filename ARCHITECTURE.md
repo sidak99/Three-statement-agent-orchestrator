@@ -28,11 +28,9 @@ scenarios) for any ticker, then validates it through ~100 audit gates.
 not left to recall: a PreToolUse **persona-gate hook** blocks completion claims lacking
 paired evidence; the evidence producer gates the model-passed label. See `.claude/hooks/`.
 
-## 2. Alt-data analysis (`skills/alt_data_analysis_skill.md` + `.claude/commands/alt_data_analysis.md`)
-A 9-stage framework over receipt / software-spend / card panels (Snowflake). Stage 0 offers
-a 12-type analysis menu (nowcast, segment build, market share, cohort, event study, …);
-Stage 4 is a hard analyst-approval gate before any querying. Query-pattern skills document
-per-feed CTE pipelines (service-period allocation, per-customer indexed medians, cohorting).
+## 2. Alternative-data cross-check
+
+The [alternative-data workflow](skills/alt_data_analysis_skill.md) reads a dated, additive signal from a Snowflake view or CSV and compares it with reported actuals and the model’s base case. It uses explicit fiscal periods, an as-of cutoff, and observation thresholds. A separate JSON report records coverage, growth gaps, and source information for the analyst. Claude Code users can invoke the [alternative-data command](.claude/commands/alt_data_analysis.md).
 
 ## 3. Methodology layer (`memory/` + `skills/`)
 - `memory/feedback_*.md` — behavioral/process discipline (truthfulness, no-shortcuts, root-cause-before-fix, consensus-anchoring, terminal-value rules, …).

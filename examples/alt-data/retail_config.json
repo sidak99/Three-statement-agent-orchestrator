@@ -1,0 +1,29 @@
+{
+  "metric": "North America direct-to-consumer revenue",
+  "signal": "Observed card-panel spending for synthetic retailer",
+  "signal_unit": "panel dollars",
+  "model_unit": "USD millions",
+  "snowflake": {
+    "view": "RESEARCH.ALT_DATA.RETAIL_SPEND",
+    "date_column": "OBSERVATION_DATE",
+    "value_column": "OBSERVATION_VALUE"
+  },
+  "periods": [
+    {
+      "label": "Q2 FY24", "start": "2024-04-01", "end": "2024-07-01",
+      "minimum_observations": 3, "reported_actual": 100
+    },
+    {
+      "label": "Q2 FY25", "start": "2025-04-01", "end": "2025-07-01",
+      "minimum_observations": 3, "prior_period": "Q2 FY24", "reported_actual": 108
+    },
+    {
+      "label": "Q2 FY26", "start": "2026-04-01", "end": "2026-07-01",
+      "minimum_observations": 3, "prior_period": "Q2 FY25", "base_case": 116.64
+    },
+    {
+      "label": "Q3 FY26", "start": "2026-07-01", "end": "2026-10-01",
+      "minimum_observations": 3
+    }
+  ]
+}

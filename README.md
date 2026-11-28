@@ -20,4 +20,6 @@ The demo writes the historical input, reported numbers, row-map trace, generated
 - Use the [architecture guide](ARCHITECTURE.md) to see how the stages, sector modules, and workbook checks fit together.
 - For Claude Code, run `/build_ticker <TICKER>` after preparing your inputs. The same Python entry points work with other agent runtimes.
 
+Use the [alternative-data workflow](skills/alt_data_analysis_skill.md) to cross-check individual forecast lines against your own Snowflake view or local CSV. The included example runs without Snowflake.
+
 The public repository contains source and synthetic examples. Supply your own historical data, consensus inputs, and a compatible workbook template. Full validation requires Windows and desktop Excel for the COM-based checks. The [MIT license](LICENSE) applies to the repository source and synthetic example.

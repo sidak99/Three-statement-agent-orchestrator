@@ -50,3 +50,7 @@ python -X utf8 Builders/3-statement/produce_validation_evidence.py ACME --trust-
 ~~~
 
 The values in this example are illustrative. Inspect `.claude/evidence/ACME_validation_evidence.json` for the actual audit results and validity window.
+
+## Cross-check a model with alternative data
+
+Supply a model metric, its fiscal periods and reviewed baselines, and a dated series from your own Snowflake view or CSV. The [alternative-data guide](skills/alt_data_analysis_skill.md) shows how to run the synthetic example, prepare inputs, preview the Snowflake query, and read the JSON result.

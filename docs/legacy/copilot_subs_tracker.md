@@ -1,11 +1,11 @@
----
-description: Refresh the GitHub Copilot individual-subscription tracker (Edison e-receipt panel) — re-pull adds/churn/active/funnel + the panel-wide control from Snowflake, regenerate the self-contained Chart.js dashboard, verify it, and open it. Tracks the May-2026 collapse in new paid Copilot subscribers around the 1-June usage-based-pricing change. Pass --build-only to rebuild from cached data with no Snowflake re-query.
----
+# Legacy Copilot subscriptions tracker
+
+This historical command is kept here for reference. It depended on project-specific scripts and a licensed panel. For the reusable workflow in this checkout, see [the alternative-data guide](../../skills/alt_data_analysis_skill.md).
 
 The user wants the GitHub Copilot subscription dashboard refreshed and opened.
-Project dir: `C:\Users\SidSingh\alt-data\edison\subscriptions\copilot\`. The data
+Project dir: `C:\path\to\source-project\edison\subscriptions\copilot\`. The data
 source is the **Edison US subscription e-receipt panel** in Snowflake
-(`CLAUDE_DATA_HUB.YIPITDATA.EDISON_SUBSCRIPTION_US_V1_VIEW` + `..._USER_..`), read
+(`DATABASE.SCHEMA.SUBSCRIPTION_VIEW` + `..._USER_..`), read
 via `query_snowflake.call_sql` (keypair JWT). Requires the Snowflake connection
 (see CLAUDE.md "Snowflake Connection Guide").
 
@@ -32,13 +32,13 @@ lives in the dashboard's Methodology footer and the script docstrings
 
 Drive with the **PowerShell tool** and native `C:\...` paths, run from the
 canonical Alt-Data tree (the EDR rule in CLAUDE.md: all Python runs from
-`C:\Users\SidSingh\alt-data`, never a worktree/sibling dir). `Set-Location
-C:\Users\SidSingh\alt-data` first — PowerShell cwd can drift between calls.
+`C:\path\to\source-project`, never a worktree/sibling dir). `Set-Location
+C:\path\to\source-project` first — PowerShell cwd can drift between calls.
 
 ### 1. Refresh the data (skip on `--build-only`)
 
 ```
-Set-Location C:\Users\SidSingh\alt-data
+Set-Location C:\path\to\source-project
 python edison\subscriptions\copilot\analyze.py
 ```
 Read the printed `gross / active / churn / net / control` tails. Sanity-check:
@@ -71,7 +71,7 @@ Quote the CHECK-1 / CHECK-2 summary. CHECK-1 must show no flags; CHECK-2 no drif
 b. **Render check.** Serve over HTTP (the browser blocks `file:`) and confirm
    every canvas painted with no real console error:
 ```
-Start-Process python -ArgumentList '-m','http.server','8754','--bind','127.0.0.1' -WorkingDirectory C:\Users\SidSingh\alt-data\edison\subscriptions\copilot -WindowStyle Hidden
+Start-Process python -ArgumentList '-m','http.server','8754','--bind','127.0.0.1' -WorkingDirectory C:\path\to\source-project\edison\subscriptions\copilot -WindowStyle Hidden
 ```
    Then with the Playwright MCP: navigate to
    `http://127.0.0.1:8754/copilot_may_drop_dashboard.html`, wait ~2s for the
@@ -86,7 +86,7 @@ Start-Process python -ArgumentList '-m','http.server','8754','--bind','127.0.0.1
 ### 4. Open + report
 
 ```
-Start-Process C:\Users\SidSingh\alt-data\edison\subscriptions\copilot\copilot_may_drop_dashboard.html
+Start-Process C:\path\to\source-project\edison\subscriptions\copilot\copilot_may_drop_dashboard.html
 ```
 Report: the data month range, the latest full month's new-paid-adds MoM change,
 net adds sign, and the active-base trajectory. **Lead with the read on the
